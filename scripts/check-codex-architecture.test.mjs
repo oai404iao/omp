@@ -135,3 +135,41 @@ test("line budgets warn without changing architectural acceptance", () => {
     }).errors, []);
   });
 });
+
+test("test boundaries reject cross-capability workspace and relative imports", () => {
+  const pkgPolicy = {
+    ...policy,
+    sourceRoots: ["runtime/src", "core/src"],
+    packageRoots: { "@test/runtime": "runtime", "@test/core": "core" },
+    testBoundaries: [{ testRoot: "runtime/tests", forbiddenPackages: ["@test/core"] }],
+  };
+  const baseFiles = {
+    "runtime/package.json": JSON.stringify({ name: "@test/runtime", version: "1.0.0", exports: { ".": "./src/index.ts" } }),
+    "core/package.json": JSON.stringify({ name: "@test/core", version: "1.0.0", exports: { ".": "./src/index.ts" } }),
+    "runtime/src/index.ts": "export const r = 1;\n",
+    "core/src/index.ts": "export const c = 1;\n",
+  };
+  withSources({ ...baseFiles, "runtime/tests/ok.test.ts": 'import "@test/runtime";\n' }, dir => {
+    assert.deepEqual(checkArchitecture(dir, pkgPolicy).errors, []);
+  });
+  withSources({ ...baseFiles, "runtime/tests/bad.test.ts": 'import "@test/core";\n' }, dir => {
+    assert.match(checkArchitecture(dir, pkgPolicy).errors[0], /forbidden test dependency on @test\/core/);
+  });
+  withSources({ ...baseFiles, "runtime/tests/rel.test.ts": 'import "../../core/src/index.js";\n' }, dir => {
+    assert.match(checkArchitecture(dir, pkgPolicy).errors[0], /forbidden test dependency on @test\/core/);
+  });
+});
+
+test("forbidden directories reject disallowed layout folders in composition packages", () => {
+  const dirPolicy = {
+    ...policy,
+    sourceRoots: ["bundle"],
+    forbiddenDirectories: { bundle: ["src", "tests"] },
+  };
+  withSources({ "bundle/index.ts": "export {};\n" }, dir => {
+    assert.deepEqual(checkArchitecture(dir, dirPolicy).errors, []);
+  });
+  withSources({ "bundle/index.ts": "export {};\n", "bundle/src/extra.ts": "export {};\n" }, dir => {
+    assert.deepEqual(checkArchitecture(dir, dirPolicy).errors, ["bundle: forbidden directory src"]);
+  });
+});

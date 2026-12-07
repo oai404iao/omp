@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript-ast";
@@ -170,6 +170,35 @@ export function checkArchitecture(directory, policy) {
       if (!localName(file).startsWith(rule.from)) continue;
       const path = reachablePath(graph, file, (target) => localName(target).startsWith(rule.to));
       if (path) errors.push(`forbidden dependency path: ${path.map(localName).join(" -> ")}`);
+    }
+  }
+  for (const [pkgDir, dirs] of Object.entries(policy.forbiddenDirectories ?? {})) {
+    for (const dir of dirs) {
+      if (existsSync(resolve(directory, pkgDir, dir))) {
+        errors.push(`${pkgDir}: forbidden directory ${dir}`);
+      }
+    }
+  }
+  for (const rule of policy.testBoundaries ?? []) {
+    const testRoot = resolve(directory, rule.testRoot);
+    if (!existsSync(testRoot)) continue;
+    const forbiddenRoots = rule.forbiddenPackages
+      .map(pkg => [pkg, packageRoots[pkg] ? resolve(directory, packageRoots[pkg]) : undefined]);
+    for (const file of sources(testRoot)) {
+      const name = localName(file);
+      const text = readFileSync(file, "utf8");
+      for (const specifier of moduleReferences(text, file)) {
+        for (const [pkg, pkgRoot] of forbiddenRoots) {
+          if (specifier === pkg || specifier.startsWith(`${pkg}/`)) {
+            errors.push(`${name}: forbidden test dependency on ${pkg} (${specifier})`);
+          } else if (pkgRoot && specifier.startsWith(".")) {
+            const resolved = resolve(dirname(file), specifier);
+            if (resolved === pkgRoot || resolved.startsWith(`${pkgRoot}${sep}`)) {
+              errors.push(`${name}: forbidden test dependency on ${pkg} (${specifier})`);
+            }
+          }
+        }
+      }
     }
   }
   return { errors, warnings, measured, graph };
