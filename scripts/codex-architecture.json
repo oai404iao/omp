@@ -52,6 +52,41 @@
     { "from": "pi-codex-core/src/extension/provider-runtime.ts", "to": "pi-codex-web-search/src/" },
     { "from": "pi-codex-core/src/extension/provider-runtime.ts", "to": "pi-codex-minimal-tools/" }
   ],
+  "testBoundaries": [
+    {
+      "testRoot": "pi-codex-runtime/tests",
+      "forbiddenPackages": [
+        "@oai404iao/pi-codex-core",
+        "@oai404iao/pi-codex-tools",
+        "@oai404iao/pi-codex-web-search",
+        "@oai404iao/pi-codex-imagegen",
+        "@oai404iao/pi-codex-minimal-tools"
+      ]
+    },
+    {
+      "testRoot": "pi-codex-core/tests",
+      "forbiddenPackages": [
+        "@oai404iao/pi-codex-tools",
+        "@oai404iao/pi-codex-web-search",
+        "@oai404iao/pi-codex-imagegen",
+        "@oai404iao/pi-codex-minimal-tools"
+      ]
+    },
+    {
+      "testRoot": "pi-codex-tools/tests",
+      "forbiddenPackages": [
+        "@oai404iao/pi-codex-core",
+        "@oai404iao/pi-codex-web-search",
+        "@oai404iao/pi-codex-imagegen",
+        "@oai404iao/pi-codex-minimal-tools"
+      ]
+    }
+  ],
+  "forbiddenDirectories": {
+    "pi-codex-minimal-tools": ["src", "tests", "reference", "provenance", "schemas", "assets"],
+    "pi-codex-web-search": ["tests", "reference"],
+    "pi-codex-imagegen": ["tests", "reference"]
+  },
   "exceptions": {
     "pi-codex-runtime/src/model-catalog/catalog.ts": {
       "maxLines": 603,

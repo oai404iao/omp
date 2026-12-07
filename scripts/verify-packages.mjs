@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { globSync, mkdirSync, mkdtempSync, readdirSync, statSync } from "node:fs";
+import { existsSync, globSync, mkdirSync, mkdtempSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { readManifest, registry, root, workspaces } from "./workspaces.mjs";
 import { isPiDependency, piVersion } from "./pi-version.mjs";
@@ -16,6 +16,12 @@ const seenNames = new Set();
 
 function report(message) {
   errors.push(message);
+}
+
+for (const lockfile of ["package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"]) {
+  if (existsSync(resolve(root, lockfile))) {
+    report(`root: forbidden non-pnpm lockfile ${lockfile} (use root pnpm-lock.yaml only)`);
+  }
 }
 
 function normalizePackagePath(path) {
@@ -36,6 +42,11 @@ function parsePackOutput(name, stdout) {
 }
 
 for (const { name: expectedName, directory, releaseStatus, kind } of workspaces) {
+  for (const lockfile of ["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb"]) {
+    if (existsSync(resolve(root, directory, lockfile))) {
+      report(`${expectedName}: forbidden per-package lockfile ${directory}/${lockfile} (use root pnpm-lock.yaml only)`);
+    }
+  }
   const manifest = readManifest(directory);
 
   if (!["blocked", "bootstrap", "publishable"].includes(releaseStatus)) {

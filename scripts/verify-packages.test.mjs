@@ -73,3 +73,9 @@ test("an implicit main entry cannot add an undeclared archive file", t => {
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /tarball contains undeclared file extra\.js/);
 });
+
+test("per-package lockfiles are rejected", t => {
+  const result = verify(t, { "pnpm-lock.yaml": "lockfileVersion: '9.0'\n" });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /forbidden per-package lockfile extension\/pnpm-lock\.yaml/);
+});
