@@ -41,11 +41,25 @@ function fullPlan(mode, sourceSha, reason) {
 
 // Documentation does not select behavioral suites.
 function policyOnlyPath(path) {
-  return /^(README|CONTRIBUTING|RELEASING|SECURITY|AGENTS)\.md$/.test(path) ||
-    /^pi-extensions\/[^/]+\/(?:README|AGENTS|CHANGELOG)\.md$/.test(path) ||
+  return /^(README|CONTRIBUTING|RELEASING|SECURITY|AGENTS|THIRD_PARTY_NOTICES)\.md$/.test(path) ||
+    path === "LICENSE" || path.startsWith("LICENSES/") ||
+    /^pi-extensions\/[^/]+\/.*\.md$/.test(path) ||
+    /^pi-extensions\/[^/]+\/LICENSE$/.test(path) ||
     /^docs\/.*\.md$/.test(path) || /^\.changeset\/[^/]+\.md$/.test(path) ||
     path === ".github/pull_request_template.md" ||
     path === ".github/dependabot.yml";
+}
+
+const shardOnePackages = new Set(["pi-codex-core", "pi-codex-tools", "pi-codex-runtime"]);
+export function shardPackages(packages) {
+  if (!packages.length) return [];
+  if (!(packages.includes("pi-subagent") && packages.includes("pi-codex-core"))) {
+    return [{ id: "0", packages }];
+  }
+  const first = packages.filter(id => !shardOnePackages.has(id));
+  const second = packages.filter(id => shardOnePackages.has(id));
+  return [first.length && { id: "0", packages: first }, second.length && { id: "1", packages: second }]
+    .filter(Boolean);
 }
 
 export function affectedPlan(paths, graphs, sourceSha) {
@@ -210,7 +224,9 @@ export function parsePlanArgs(args) {
 
 export function githubOutputs(value) {
   validatePlan(value);
-  return Object.entries({ packages: JSON.stringify(value.packages), suites: JSON.stringify(value.suites),
+  return Object.entries({ packages: JSON.stringify(value.packages),
+    package_shards: JSON.stringify(shardPackages(value.packages)),
+    suites: JSON.stringify(value.suites),
     has_packages: String(value.packages.length > 0), has_suites: String(value.suites.length > 0),
     full: String(value.full), plan: JSON.stringify(value) }).map(([key, val]) => `${key}=${val}\n`).join("");
 }

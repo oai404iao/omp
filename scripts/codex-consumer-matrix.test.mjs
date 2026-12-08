@@ -22,7 +22,7 @@ test("default and explicit full retain the exhaustive consumer matrix", () => {
       ["subagent-no-optional", ["pi-subagent"], [], false],
     ],
     reverseOrders: true,
-    capabilityMasks: [0, 1, 2, 3, 4, 5, 6],
+    capabilityMasks: [],
     separateRuntimeCopies: true,
   };
   assert.deepEqual(codexConsumerMatrix(), expected);

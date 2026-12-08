@@ -7,7 +7,7 @@ import test from "node:test";
 import { readPackage, testPackages } from "./catalog.mjs";
 import { resolveReleaseWorkspaces } from "../release-resolution.mjs";
 import { affectedPlan, createPlan, githubOutputs, parseDiff, parsePlanArgs,
-  tasksForPlan, validatePlan } from "./plan.mjs";
+  shardPackages, tasksForPlan, validatePlan } from "./plan.mjs";
 
 const sha = "a".repeat(40);
 const scratch = join(homedir(), ".local/state/agents/tmp");
@@ -57,12 +57,18 @@ test("ordinary CI can plan from a clean checkout without installing release tool
 });
 
 test("documentation remains policy-only but unknown/shared/toolchain paths fall back full", () => {
-  for (const path of ["README.md", "docs/audit.md", ".changeset/example.md",
+  for (const path of ["README.md", "THIRD_PARTY_NOTICES.md", "LICENSE", "LICENSES/MIT.txt",
+    "docs/audit.md", ".changeset/example.md",
     "pi-extensions/pi-subagent/README.md", "pi-extensions/pi-subagent/AGENTS.md",
-    "pi-extensions/pi-subagent/CHANGELOG.md", ".github/dependabot.yml"]) {
+    "pi-extensions/pi-subagent/CHANGELOG.md", "pi-extensions/pi-codex-core/reference/notes.md",
+    "pi-extensions/pi-rsi/LICENSE", ".github/dependabot.yml"]) {
     const value = affectedPlan([path], [], sha);
-    assert.deepEqual(tasksForPlan(value).map(entry => entry.id), ["policy"]);
+    assert.deepEqual(tasksForPlan(value).map(entry => entry.id), ["policy"], path);
   }
+  const full = createPlan({ git: () => `${sha}\n` });
+  assert.equal(shardPackages(full.packages).length, 2);
+  assert.deepEqual(shardPackages(["pi-subagent"]), [{ id: "0", packages: ["pi-subagent"] }]);
+  assert.deepEqual(shardPackages([]), []);
   for (const path of ["unknown", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
     "scripts/workspaces.mjs", ".github/actions/setup-ci/action.yml", "tsconfig.json", "docs/config.json",
     "pi-extensions/new-package/index.ts"]) {

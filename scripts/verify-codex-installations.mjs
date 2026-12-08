@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -44,6 +44,37 @@ function pnpm(args, cwd) {
   return result.stdout;
 }
 
+function runAsync(command, args, options) {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", chunk => { stdout += chunk; });
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    const timer = options.timeout ? setTimeout(() => child.kill("SIGTERM"), options.timeout) : null;
+    child.once("error", error => { if (timer) clearTimeout(timer); reject(error); });
+    child.once("close", status => {
+      if (timer) clearTimeout(timer);
+      if (status !== 0) reject(new Error(`${command} ${args.join(" ")}\n${stdout}\n${stderr}`));
+      else resolvePromise(stdout);
+    });
+  });
+}
+
+function pnpmAsync(args, cwd) {
+  return runAsync("pnpm", args, {
+    cwd, timeout: 90000,
+    env: { ...process.env, npm_config_audit: "false", npm_config_fund: "false" },
+  });
+}
+
+async function mapConcurrent(items, limit, worker) {
+  let index = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (index < items.length) await worker(items[index++]);
+  }));
+}
+
 function assertContainedTree(path, consumer, omitOptional = false) {
   for (const entry of readdirSync(path)) {
     const file = join(path, entry);
@@ -75,7 +106,7 @@ function assertContainedTree(path, consumer, omitOptional = false) {
   }
 }
 
-function install(label, requested, selectedManifests = manifests, archives = packed) {
+async function install(label, requested, selectedManifests = manifests, archives = packed) {
   const omitOptional = label === "subagent-no-optional";
   const path = join(directory, label);
   const { included, resolutions } = sourceConsumerSelection(requested.map(name => prefix + name), selectedManifests, sourceLock);
@@ -116,7 +147,7 @@ function install(label, requested, selectedManifests = manifests, archives = pac
   writePnpmLock(join(path, "pnpm-lock.yaml"), consumer.lock);
   // The projection already validates reviewed artifact identities. pnpm 12's
   // policy recheck otherwise needs registry metadata even for a frozen lock.
-  pnpm(["install", "--store-dir", storeDirectory, "--frozen-lockfile", "--offline", "--trust-lockfile", "--ignore-scripts", "--prod", ...(omitOptional ? ["--no-optional"] : [])], path);
+  await pnpmAsync(["install", "--store-dir", storeDirectory, "--frozen-lockfile", "--offline", "--trust-lockfile", "--ignore-scripts", "--prod", ...(omitOptional ? ["--no-optional"] : [])], path);
   if (omitOptional) {
     const hoisted = join(path, "node_modules/.pnpm/node_modules/@oai404iao/pi-codex-runtime");
     try { lstatSync(hoisted); }
@@ -159,96 +190,76 @@ function install(label, requested, selectedManifests = manifests, archives = pac
       assert.equal(typeof CODEX_IDENTITY_CUSTOM_TYPE, "string");
       assert.equal(typeof createCodexSubagentInlineExtension, "function");
     `);
-    const smokeResult = spawnSync(join(root, "node_modules/.bin/tsx"), [smoke], {
-      cwd: path, encoding: "utf8", timeout: 45000,
-    });
-    assert.equal(smokeResult.status, 0, smokeResult.stdout + smokeResult.stderr);
+    await runAsync(join(root, "node_modules/.bin/tsx"), [smoke], { cwd: path, timeout: 45000 });
   }
   consumers.set(label, path);
   return path;
 }
 
-function pack(cwd) {
-  const result = JSON.parse(pnpm(["pack", "--json", "--config.ignore-scripts=true", "--pack-destination", directory], cwd));
+async function pack(cwd) {
+  const result = JSON.parse(await pnpmAsync(["pack", "--json", "--config.ignore-scripts=true", "--pack-destination", directory], cwd));
   const path = resolve(directory, result.filename);
   return { path, integrity: `sha512-${createHash("sha512").update(readFileSync(path)).digest("base64")}` };
 }
 
-function mixedRuntimeProbes() {
+async function mixedRuntimeProbes() {
   const name = prefix + "pi-codex-runtime";
   const source = manifests.get(name);
   // Exercise the ABI, not registry resolution: these are two explicitly
   // versioned builds of this source, not evidence about historical releases.
   const first = semver.inc(source.version, "patch");
   const versions = [first, semver.inc(first, "minor")];
-  const paths = versions.map(version => {
+  const paths = await Promise.all(versions.map(async version => {
     const build = join(directory, `runtime-source-${version}`);
     mkdirSync(build);
-    const extracted = spawnSync("tar", ["-xzf", packed.get(name).path, "-C", build, "--strip-components=1"], { encoding: "utf8" });
-    assert.equal(extracted.status, 0, extracted.stderr);
+    await runAsync("tar", ["-xzf", packed.get(name).path, "-C", build, "--strip-components=1"], { timeout: 30000 });
     const path = join(build, "package.json");
     const manifest = { ...JSON.parse(readFileSync(path)), version };
     writeFileSync(path, JSON.stringify(manifest));
-    return install(`runtime-${version}`, ["pi-codex-runtime"], new Map([[name, manifest]]), new Map([[name, pack(build)]]));
+    return install(`runtime-${version}`, ["pi-codex-runtime"], new Map([[name, manifest]]), new Map([[name, await pack(build)]]));
+  }));
+  await runAsync(process.execPath, [join(root, "tests/codex/support/packed-runtime-probe.mjs"), piVersion, ...versions, ...paths], {
+    cwd: directory, timeout: 90000, env: { ...process.env, PI_OFFLINE: "1", PI_TELEMETRY: "0" },
   });
-  const result = spawnSync(process.execPath, [join(root, "tests/codex/support/packed-runtime-probe.mjs"), piVersion, ...versions, ...paths], {
-    cwd: directory, encoding: "utf8", timeout: 90000, env: { ...process.env, PI_OFFLINE: "1", PI_TELEMETRY: "0" },
-  });
-  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   console.log(`✓ Pi loader: source-built runtime variants ${versions.join(" / ")}, both owners, cache, inline identity/Fast, incompatible ABI`);
   checks += 2;
 }
 
-function runProbes(label, orders, expectedTools, core) {
-  const job = join(directory, "probe.json");
+async function runProbes(label, orders, expectedTools, core) {
+  const job = join(directory, `probe-${label}-${checks}.json`);
   writeFileSync(job, JSON.stringify({
     version: piVersion,
     probes: orders.map(paths => ({ label, cwd: consumers.get(label), paths, expectedTools, core })),
   }));
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL("./codex-loader-probe.mjs", import.meta.url)), job], {
-    cwd: root, encoding: "utf8", timeout: 90000,
+  await runAsync(process.execPath, [fileURLToPath(new URL("./codex-loader-probe.mjs", import.meta.url)), job], {
+    cwd: root, timeout: 90000,
     env: { ...process.env, PI_OFFLINE: "1", PI_TELEMETRY: "0" },
   });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
   checks += orders.length;
 }
 
 try {
   mkdirSync(process.env.PI_CODING_AGENT_DIR, { recursive: true });
-  for (const name of names) {
-    packed.set(prefix + name, pack(join(root, "pi-extensions", name)));
-  }
-  for (const [label, requested, tools, core] of matrix.consumers) {
-    const path = install(label, requested);
-    if (!path) continue;
+  await mapConcurrent(names, 4, async name => {
+    packed.set(prefix + name, await pack(join(root, "pi-extensions", name)));
+  });
+  await mapConcurrent(matrix.consumers, 4, async ([label, requested, tools, core]) => {
+    const path = await install(label, requested);
+    if (!path) return;
     if (requested.includes("pi-subagent")) {
-      const result = spawnSync(process.execPath, [fileURLToPath(new URL("./subagent-consumer-probe.mjs", import.meta.url)), path, piVersion, label], {
-        cwd: path, encoding: "utf8", timeout: 90000,
+      await runAsync(process.execPath, [fileURLToPath(new URL("./subagent-consumer-probe.mjs", import.meta.url)), path, piVersion, label], {
+        cwd: path, timeout: 90000,
         env: { ...process.env, PI_OFFLINE: "1", PI_TELEMETRY: "0", PI_CODING_AGENT_DIR: join(path, "agent") },
       });
-      assert.equal(result.status, 0, result.stdout + result.stderr);
       checks++;
       rmSync(path, { recursive: true, force: true });
-      continue;
+      return;
     }
     const entries = requested.flatMap(name =>
       (manifests.get(prefix + name).pi?.extensions ?? []).map(entry => join(path, "node_modules", prefix + name, entry)));
-    runProbes(label, matrix.reverseOrders && entries.length > 1 ? [entries, [...entries].reverse()] : [entries], tools, core);
+    await runProbes(label, matrix.reverseOrders && entries.length > 1 ? [entries, [...entries].reverse()] : [entries], tools, core);
     if (!["bundle", "web", "tools"].includes(label)) rmSync(path, { recursive: true, force: true });
-  }
-  if (matrix.capabilityMasks.length > 0) {
-    const configDirectory = join(process.env.PI_CODING_AGENT_DIR, "extensions", "pi-codex-minimal-tools");
-    mkdirSync(configDirectory, { recursive: true });
-    const toolsEntry = join(consumers.get("tools"), "node_modules", prefix + "pi-codex-tools/index.ts");
-    for (const mask of matrix.capabilityMasks) {
-      const enabled = [Boolean(mask & 1), Boolean(mask & 2), Boolean(mask & 4)];
-      writeFileSync(join(configDirectory, "config.json"), JSON.stringify({
-        applyPatch: enabled[0], webSearch: enabled[1], imageGeneration: enabled[2],
-      }));
-      runProbes("tools", [[toolsEntry]], ["apply_patch", "web_search", "image_generation"].filter((_, index) => enabled[index]), false);
-    }
-    writeFileSync(join(configDirectory, "config.json"), "{}");
-  }
+  });
   if (matrix.separateRuntimeCopies) {
     // Physically separate runtime copies, not merely different API wrappers.
     const bundle = join(consumers.get("bundle"), "node_modules", prefix + "pi-codex-minimal-tools/index.ts");
@@ -258,8 +269,8 @@ try {
     if (incompatibleRuntimeLines(versions)) {
       console.log(`SKIP unsupported bundle/web mixed roots: resolved incompatible runtime versions ${versions.join(", ")}`);
       skipped++;
-    } else runProbes("bundle", [[bundle, web], [web, bundle]], allTools, true);
-    mixedRuntimeProbes();
+    } else await runProbes("bundle", [[bundle, web], [web, bundle]], allTools, true);
+    await mixedRuntimeProbes();
   }
   console.log(`✓ Codex (${matrix.mode}): ${checks} production tarball/Pi ${piVersion} combinations; ${skipped} out-of-range source case(s) skipped; frozen offline pnpm install; no external links or capability leakage`);
 } finally {

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import test from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { copyReleaseScripts } from "./test-support/release-scripts.mjs";
 
@@ -26,7 +26,7 @@ function candidate(name) {
   };
 }
 
-function runPublisher(candidates, wrongDistTagFor, options = {}) {
+async function runPublisher(candidates, wrongDistTagFor, options = {}) {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "omp-publish-result-"));
   try {
     const binaryDirectory = join(temporaryDirectory, "bin");
@@ -177,35 +177,43 @@ if (args[2] === "version") {
       })}\n`,
     );
 
-    const child = spawnSync(process.execPath, [join(scripts, "publish-release-artifacts.mjs"), manifestPath, resultPath], {
-      cwd: temporaryDirectory,
-      encoding: "utf8",
-      env: {
-        ...environment,
-        ...(options.runId === undefined ? {} : { GITHUB_RUN_ID: options.runId }),
-        RELEASE_PACKAGE: candidates.map(c => c.name).join(","),
-        RELEASE_VERIFY_ONLY: options.verifyOnly ? "true" : "false",
-        npm_config_dry_run: options.inheritedDryRun ? "true" : "false",
-        PUBLISH_STDOUT: options.publishStdout ?? "",
-        PUBLISH_STDERR: options.publishStderr ?? "",
-        CALL_LOG: callLog,
-        FAKE_COMMIT: commit,
-        GITHUB_SHA: commit,
-        WRONG_DIST_TAG_FOR: wrongDistTagFor ?? "",
-        FAKE_REGISTRY_STATE: join(temporaryDirectory, "registry-state.json"),
-        DELAY_VERSION_SPEC: options.delayVersionSpec ?? "",
-        DELAY_VERSION_ATTEMPTS: String(options.delayVersionAttempts ?? 0),
-        DELAY_DIST_TAG_FOR: options.delayDistTagFor ?? "",
-        DELAY_DIST_TAG_ATTEMPTS: String(options.delayDistTagAttempts ?? 0),
-        FAKE_PACKAGES: JSON.stringify(registryPackages),
-        FAKE_DIST_TAGS: JSON.stringify(options.distTags ?? {}),
-        FAKE_VERSIONS: JSON.stringify(options.versions ?? {}),
-        NPM_REGISTRY_PROPAGATION_TIMEOUT_MS: String(options.propagationTimeoutMs ?? 1_000),
-        NPM_REGISTRY_PROPAGATION_INITIAL_DELAY_MS: String(options.propagationInitialDelayMs ?? 1),
-        NPM_REGISTRY_PROPAGATION_MAX_DELAY_MS: String(options.propagationMaxDelayMs ?? 2),
-        FAIL_PUBLISH_PATH: options.failPublishFor
-          ? join(temporaryDirectory, `${options.failPublishFor.split("/").at(-1)}.tgz`) : "",
-      },
+    const child = await new Promise((resolveChild, rejectChild) => {
+      const proc = spawn(process.execPath, [join(scripts, "publish-release-artifacts.mjs"), manifestPath, resultPath], {
+        cwd: temporaryDirectory,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: {
+          ...environment,
+          ...(options.runId === undefined ? {} : { GITHUB_RUN_ID: options.runId }),
+          RELEASE_PACKAGE: candidates.map(c => c.name).join(","),
+          RELEASE_VERIFY_ONLY: options.verifyOnly ? "true" : "false",
+          npm_config_dry_run: options.inheritedDryRun ? "true" : "false",
+          PUBLISH_STDOUT: options.publishStdout ?? "",
+          PUBLISH_STDERR: options.publishStderr ?? "",
+          CALL_LOG: callLog,
+          FAKE_COMMIT: commit,
+          GITHUB_SHA: commit,
+          WRONG_DIST_TAG_FOR: wrongDistTagFor ?? "",
+          FAKE_REGISTRY_STATE: join(temporaryDirectory, "registry-state.json"),
+          DELAY_VERSION_SPEC: options.delayVersionSpec ?? "",
+          DELAY_VERSION_ATTEMPTS: String(options.delayVersionAttempts ?? 0),
+          DELAY_DIST_TAG_FOR: options.delayDistTagFor ?? "",
+          DELAY_DIST_TAG_ATTEMPTS: String(options.delayDistTagAttempts ?? 0),
+          FAKE_PACKAGES: JSON.stringify(registryPackages),
+          FAKE_DIST_TAGS: JSON.stringify(options.distTags ?? {}),
+          FAKE_VERSIONS: JSON.stringify(options.versions ?? {}),
+          NPM_REGISTRY_PROPAGATION_TIMEOUT_MS: String(options.propagationTimeoutMs ?? 1_000),
+          NPM_REGISTRY_PROPAGATION_INITIAL_DELAY_MS: String(options.propagationInitialDelayMs ?? 1),
+          NPM_REGISTRY_PROPAGATION_MAX_DELAY_MS: String(options.propagationMaxDelayMs ?? 2),
+          FAIL_PUBLISH_PATH: options.failPublishFor
+            ? join(temporaryDirectory, `${options.failPublishFor.split("/").at(-1)}.tgz`) : "",
+        },
+      });
+      let stdout = "";
+      let stderr = "";
+      proc.stdout.on("data", chunk => { stdout += chunk; });
+      proc.stderr.on("data", chunk => { stderr += chunk; });
+      proc.once("error", rejectChild);
+      proc.once("close", status => resolveChild({ status, stdout, stderr }));
     });
     return {
       process: child,
@@ -234,11 +242,12 @@ function bootstrapOptions(value) {
   };
 }
 
+describe("publish-release-artifacts", { concurrency: true }, () => {
 for (const name of ["@oai404iao/pi-codex-runtime", "@oai404iao/pi-codex-tools"]) {
-  test(`reviewed ${name} recovery accepts the initial latest alias without republishing or modifying tags`, () => {
+  test(`reviewed ${name} recovery accepts the initial latest alias without republishing or modifying tags`, async () => {
     const value = bootstrapCandidate(name);
     const bundle = { ...candidate("@oai404iao/consumer"), mode: "publish" };
-    const { process, result, calls } = runPublisher([bundle, value], undefined, {
+    const { process, result, calls } = await runPublisher([bundle, value], undefined, {
       ...bootstrapOptions(value), dependencies: { [bundle.name]: { [value.name]: value.version } },
     });
     assert.equal(process.status, 0, process.stderr);
@@ -249,7 +258,7 @@ for (const name of ["@oai404iao/pi-codex-runtime", "@oai404iao/pi-codex-tools"])
   });
 
   for (const failure of ["stable-history", "missing-lock", "wrong-lock", "wrong-source", "later-alpha", "wrong-next", "malformed-history", "lookup-error", "unapproved-package", "existing-bundle"]) {
-    test(`${name} bootstrap latest alias rejects ${failure} before publishing consumers`, () => {
+    test(`${name} bootstrap latest alias rejects ${failure} before publishing consumers`, async () => {
       const value = bootstrapCandidate(failure === "unapproved-package" ? "@oai404iao/other-package" : name);
       if (failure === "existing-bundle") {
         value.name = "@oai404iao/pi-codex-minimal-tools";
@@ -270,7 +279,7 @@ for (const name of ["@oai404iao/pi-codex-runtime", "@oai404iao/pi-codex-tools"])
       if (failure === "lookup-error") options.versions[value.name] = "lookup-error";
       if (failure === "existing-bundle") options.versions[value.name].unshift("1.4.0");
       const bundle = { ...candidate("@oai404iao/consumer"), mode: "publish" };
-      const { process, result, calls } = runPublisher([value, bundle], undefined, {
+      const { process, result, calls } = await runPublisher([value, bundle], undefined, {
         ...options, dependencies: { [bundle.name]: { [value.name]: value.version } },
       });
       {
@@ -283,10 +292,10 @@ for (const name of ["@oai404iao/pi-codex-runtime", "@oai404iao/pi-codex-tools"])
   }
 }
 
-test("historical recovery ignores newer dist-tags without moving registry tags", { skip: process.platform === "win32" }, () => {
+test("historical recovery ignores newer dist-tags without moving registry tags", { skip: process.platform === "win32" }, async () => {
   const first = "@oai404iao/first";
   const second = "@oai404iao/second";
-  const { process, result, calls } = runPublisher([candidate(first), candidate(second)], second);
+  const { process, result, calls } = await runPublisher([candidate(first), candidate(second)], second);
 
   assert.equal(process.status, 0, process.stderr);
   assert.equal(result.ok, true);
@@ -295,9 +304,9 @@ test("historical recovery ignores newer dist-tags without moving registry tags",
   assert.doesNotMatch(calls, /^npm dist-tag /m);
 });
 
-test("clean recovery creates missing tags only after all candidates reconcile", { skip: process.platform === "win32" }, () => {
+test("clean recovery creates missing tags only after all candidates reconcile", { skip: process.platform === "win32" }, async () => {
   const first = "@oai404iao/first";
-  const { process, result, calls } = runPublisher([candidate(first)]);
+  const { process, result, calls } = await runPublisher([candidate(first)]);
 
   assert.equal(process.status, 0, process.stderr);
   assert.equal(result.ok, true);
@@ -306,11 +315,11 @@ test("clean recovery creates missing tags only after all candidates reconcile", 
   assert.match(calls, new RegExp(`^git tag ${first.replace("/", "\\/")}@1\\.0\\.0 ${commit}$`, "m"));
 });
 
-test("publisher reorders a shuffled batch and verifies dependency visibility before publishing dependents", () => {
+test("publisher reorders a shuffled batch and verifies dependency visibility before publishing dependents", async () => {
   const runtime = "@oai404iao/runtime", bundle = "@oai404iao/bundle";
   const runtimeSpec = `${runtime}@1.0.0`;
   const values = [bundle, runtime].map(name => ({ ...candidate(name), mode: "publish" }));
-  const { process, result, calls } = runPublisher(values, undefined, {
+  const { process, result, calls } = await runPublisher(values, undefined, {
     dependencies: { [bundle]: { [runtime]: "1.0.0" } },
   });
   assert.equal(process.status, 0, process.stderr);
@@ -328,9 +337,9 @@ test("publisher reorders a shuffled batch and verifies dependency visibility bef
     `Expected verified identity and dist-tag for ${runtimeSpec} between uploads:\n${calls}`);
 });
 
-test("authorized publication overrides inherited dry-run and retains npm's receipt", () => {
+test("authorized publication overrides inherited dry-run and retains npm's receipt", async () => {
   const value = { ...candidate("@fixture/receipt"), mode: "publish" };
-  const { process, result, calls } = runPublisher([value], undefined, {
+  const { process, result, calls } = await runPublisher([value], undefined, {
     inheritedDryRun: true,
     publishStdout: "+ @fixture/receipt@1.0.0",
     publishStderr: "npm notice Publishing with provenance",
@@ -344,10 +353,10 @@ test("authorized publication overrides inherited dry-run and retains npm's recei
   assert.doesNotMatch(process.stdout, /Publishing \(dry-run\)/);
 });
 
-test("publisher waits for fresh exact-version metadata without republishing", () => {
+test("publisher waits for fresh exact-version metadata without republishing", async () => {
   const runtime = "@oai404iao/runtime", bundle = "@oai404iao/bundle";
   const values = [bundle, runtime].map(name => ({ ...candidate(name), mode: "publish" }));
-  const { process, result, calls } = runPublisher(values, undefined, {
+  const { process, result, calls } = await runPublisher(values, undefined, {
     dependencies: { [bundle]: { [runtime]: "1.0.0" } },
     delayVersionSpec: `${runtime}@1.0.0`,
     delayVersionAttempts: 3,
@@ -364,10 +373,10 @@ test("publisher waits for fresh exact-version metadata without republishing", ()
   assert.match(runtimeLookupsBeforeBundle[0], /--prefer-online --prefer-offline=false --offline=false/);
 });
 
-test("publisher waits for dist-tag propagation before publishing dependents", () => {
+test("publisher waits for dist-tag propagation before publishing dependents", async () => {
   const runtime = "@oai404iao/runtime", bundle = "@oai404iao/bundle";
   const values = [bundle, runtime].map(name => ({ ...candidate(name), mode: "publish" }));
-  const { process, result, calls } = runPublisher(values, undefined, {
+  const { process, result, calls } = await runPublisher(values, undefined, {
     dependencies: { [bundle]: { [runtime]: "1.0.0" } },
     delayDistTagFor: runtime,
     delayDistTagAttempts: 3,
@@ -381,10 +390,10 @@ test("publisher waits for dist-tag propagation before publishing dependents", ()
   assert.ok(tagLookupsBeforeBundle.length >= 4);
 });
 
-test("propagation timeout remains fail-closed and never retries npm publish", () => {
+test("propagation timeout remains fail-closed and never retries npm publish", async () => {
   const runtime = "@oai404iao/runtime", bundle = "@oai404iao/bundle";
   const values = [bundle, runtime].map(name => ({ ...candidate(name), mode: "publish" }));
-  const { process, result, calls } = runPublisher(values, undefined, {
+  const { process, result, calls } = await runPublisher(values, undefined, {
     dependencies: { [bundle]: { [runtime]: "1.0.0" } },
     delayVersionSpec: `${runtime}@1.0.0`,
     delayVersionAttempts: 100,
@@ -399,10 +408,10 @@ test("propagation timeout remains fail-closed and never retries npm publish", ()
 });
 
 for (const failure of ["failPublishFor", "wrongIntegrityFor"]) {
-  test(`${failure} stops downstream publishing and all tag creation`, () => {
+  test(`${failure} stops downstream publishing and all tag creation`, async () => {
     const runtime = "@oai404iao/runtime", bundle = "@oai404iao/bundle";
     const values = [bundle, runtime].map(name => ({ ...candidate(name), mode: "publish" }));
-    const { process, result, calls } = runPublisher(values, undefined, {
+    const { process, result, calls } = await runPublisher(values, undefined, {
       dependencies: { [bundle]: { [runtime]: "1.0.0" } }, [failure]: runtime,
     });
     assert.equal(process.status, 0, process.stderr);
@@ -413,10 +422,10 @@ for (const failure of ["failPublishFor", "wrongIntegrityFor"]) {
 }
 
 for (const failure of ["corruptFor", "privateFor"]) {
-  test(`${failure} fails the entire batch before any registry operation`, () => {
+  test(`${failure} fails the entire batch before any registry operation`, async () => {
     const first = "@oai404iao/first", second = "@oai404iao/second";
     const values = [first, second].map(name => ({ ...candidate(name), mode: "publish" }));
-    const { process, calls } = runPublisher(values, undefined, { [failure]: second });
+    const { process, calls } = await runPublisher(values, undefined, { [failure]: second });
     assert.notEqual(process.status, 0);
     assert.doesNotMatch(calls, /^npm /m);
     assert.doesNotMatch(calls, /^git tag /m);
@@ -424,10 +433,10 @@ for (const failure of ["corruptFor", "privateFor"]) {
 }
 
 for (const mismatched of [false, true]) {
-  test(`recovered dependencies ${mismatched ? "block consumers on integrity mismatch" : "allow consumers without republishing"}`, () => {
+  test(`recovered dependencies ${mismatched ? "block consumers on integrity mismatch" : "allow consumers without republishing"}`, async () => {
     const runtime = "@oai404iao/runtime", bundle = "@oai404iao/bundle";
     const values = [{ ...candidate(bundle), mode: "publish" }, candidate(runtime)];
-    const { process, result, calls } = runPublisher(values, undefined, {
+    const { process, result, calls } = await runPublisher(values, undefined, {
       dependencies: { [bundle]: { [runtime]: "1.0.0" } },
       wrongIntegrityFor: mismatched ? runtime : undefined,
     });
@@ -441,25 +450,25 @@ for (const mismatched of [false, true]) {
   });
 }
 
-test("verify-only recovery of an original publish manifest never uploads again", () => {
+test("verify-only recovery of an original publish manifest never uploads again", async () => {
   const value = { ...candidate("@fixture/recovery"), mode: "publish" };
-  const { process, result, calls } = runPublisher([value], undefined, { verifyOnly: true });
+  const { process, result, calls } = await runPublisher([value], undefined, { verifyOnly: true });
   assert.equal(process.status, 0, process.stderr);
   assert.equal(result.ok, true);
   assert.doesNotMatch(calls, /^npm publish /m);
 });
 
-test("a stale unrelated recovery candidate blocks every upload in an explicit batch", () => {
+test("a stale unrelated recovery candidate blocks every upload in an explicit batch", async () => {
   const values = [{ ...candidate("@fixture/a"), mode: "publish" }, candidate("@fixture/z")];
-  const { process, result, calls } = runPublisher(values, undefined, { wrongIntegrityFor: values[1].name });
+  const { process, result, calls } = await runPublisher(values, undefined, { wrongIntegrityFor: values[1].name });
   assert.equal(process.status, 0, process.stderr);
   assert.equal(result.ok, false);
   assert.doesNotMatch(calls, /^npm publish |^git tag /m);
 });
 
-test("accepted receipt survives visibility deadline with original digest and run identity", () => {
+test("accepted receipt survives visibility deadline with original digest and run identity", async () => {
   const value = { ...candidate("@fixture/pending"), mode: "publish" };
-  const { process, result } = runPublisher([value], undefined, {
+  const { process, result } = await runPublisher([value], undefined, {
     runId: "fixture-run",
     delayVersionSpec: "@fixture/pending@1.0.0", delayVersionAttempts: 100, propagationTimeoutMs: 10,
   });
@@ -471,4 +480,5 @@ test("accepted receipt survives visibility deadline with original digest and run
   assert.equal(result.receipts[0].runId, "fixture-run");
   assert.ok(result.receipts[0].acceptedAt);
   assert.equal(result.receipts[0].registry, "https://registry.npmjs.org/");
+});
 });
