@@ -57,7 +57,9 @@ test("ordinary CI can plan from a clean checkout without installing release tool
 });
 
 test("documentation remains policy-only but unknown/shared/toolchain paths fall back full", () => {
-  for (const path of ["README.md", "docs/audit.md", ".changeset/example.md"]) {
+  for (const path of ["README.md", "docs/audit.md", ".changeset/example.md",
+    "pi-extensions/pi-subagent/README.md", "pi-extensions/pi-subagent/AGENTS.md",
+    "pi-extensions/pi-subagent/CHANGELOG.md", ".github/dependabot.yml"]) {
     const value = affectedPlan([path], [], sha);
     assert.deepEqual(tasksForPlan(value).map(entry => entry.id), ["policy"]);
   }
@@ -73,7 +75,7 @@ test("documentation remains policy-only but unknown/shared/toolchain paths fall 
 
 test("infrastructure changes do not select package or consumer checks without a shared dependency", () => {
   for (const path of ["scripts/ci/plan.mjs", "scripts/release-utils.mjs", "scripts/verify-packages.test.mjs",
-    ".github/workflows/ci.yml", ".github/dependabot.yml"]) {
+    ".github/workflows/ci.yml"]) {
     const value = affectedPlan([path, "CONTRIBUTING.md"], [], sha);
     assert.equal(value.full, false, path);
     assert.deepEqual(value.packages, [], path);

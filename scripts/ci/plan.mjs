@@ -42,8 +42,10 @@ function fullPlan(mode, sourceSha, reason) {
 // Documentation does not select behavioral suites.
 function policyOnlyPath(path) {
   return /^(README|CONTRIBUTING|RELEASING|SECURITY|AGENTS)\.md$/.test(path) ||
+    /^pi-extensions\/[^/]+\/(?:README|AGENTS|CHANGELOG)\.md$/.test(path) ||
     /^docs\/.*\.md$/.test(path) || /^\.changeset\/[^/]+\.md$/.test(path) ||
-    path === ".github/pull_request_template.md";
+    path === ".github/pull_request_template.md" ||
+    path === ".github/dependabot.yml";
 }
 
 export function affectedPlan(paths, graphs, sourceSha) {
@@ -51,6 +53,10 @@ export function affectedPlan(paths, graphs, sourceSha) {
   const selectedSuites = new Set();
   const reasons = [];
   for (const path of [...new Set(paths)].sort()) {
+    if (policyOnlyPath(path)) {
+      reasons.push(`Policy-only documentation: ${path}`);
+      continue;
+    }
     const owner = testPackages.find(entry => path.startsWith(`${entry.directory}/`));
     if (owner) {
       owners.add(owner.id);
@@ -59,8 +65,6 @@ export function affectedPlan(paths, graphs, sourceSha) {
       selectedSuites.add("composition");
       selectedSuites.add("consumers");
       reasons.push(`Shared Codex test change: ${path}`);
-    } else if (policyOnlyPath(path)) {
-      reasons.push(`Policy-only documentation: ${path}`);
     } else if (path === workspaceCatalogPath) {
       return fullPlan("affected", sourceSha, `Full fallback: shared workspace catalog ${path}`);
     } else if (path.startsWith(".github/actions/setup-ci/")) {

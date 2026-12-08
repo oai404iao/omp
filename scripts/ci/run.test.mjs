@@ -107,6 +107,22 @@ test("real command adapter reports exit status and aborts active children", asyn
   await assert.rejects(commandRunner([process.execPath, "-e", "process.exit(0)"], { signal: controller.signal }), /cancelled/);
 });
 
+test("packages-only mode runs planned packages with heavy packages scheduled first", async () => {
+  const calls = [];
+  const result = await executePlan(full(), { only: "packages", concurrency: 4, runner: async (_, { task }) => {
+    calls.push(task);
+    return 0;
+  } });
+  assert.equal(result.status, "passed");
+  assert.equal(result.tasks.length, 9);
+  assert.ok(calls.every(id => id.startsWith("package:")));
+  assert.deepEqual(calls.slice(0, 4), ["package:pi-subagent", "package:pi-codex-core",
+    "package:pi-codex-tools", "package:pi-codex-runtime"]);
+  assert.equal(parseRunArgs(["--only", "packages", "--concurrency", "4"]).only, "packages");
+  await assert.rejects(executePlan(full(), { only: "suites" }), /Unsupported --only/);
+  await assert.rejects(executePlan(full(), { only: "packages", task: "policy" }), /cannot be combined/);
+});
+
 test("invalid concurrency/CLI/plan fail before executing anything", async () => {
   for (const value of [0, 9, -1, 1.1, NaN, "abc", ""]) assert.throws(() => validateConcurrency(value), /Concurrency/);
   assert.equal(validateConcurrency("8"), 8);
