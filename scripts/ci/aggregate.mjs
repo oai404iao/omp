@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { validatePlan } from "./plan.mjs";
+import { shardPackages, validatePlan } from "./plan.mjs";
 
 /** A skipped matrix is legitimate only when the validated plan selected no work. */
 export function verifyAggregate({ plan, needs, event, sha, requireFull = false }) {
@@ -12,6 +12,8 @@ export function verifyAggregate({ plan, needs, event, sha, requireFull = false }
   const expect = (job, result) => assert.equal(needs?.[job]?.result, result, `${job} must conclude ${result}`);
   expect("plan", "success");
   expect("policy", "success");
+  assert.equal(needs.plan.outputs?.package_shards, JSON.stringify(shardPackages(plan.packages)),
+    "package_shards matrix differs from plan");
   for (const key of ["packages", "suites"]) {
     const selected = plan[key];
     const outputs = needs.plan.outputs;

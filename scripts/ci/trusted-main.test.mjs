@@ -59,8 +59,9 @@ async function check(input, hook) {
 test("full-coverage workflow graph is pinned, not accepted solely by job names", () => {
   assert.equal(createHash("sha256").update(source).digest("hex"), coverageWorkflowSha256,
     "Review the CI coverage graph and update its trusted-main digest together");
-  assert.equal(expectedJobNames.length, 7);
-  assert.ok(expectedJobNames.includes("Packages"));
+  assert.equal(expectedJobNames.length, 8);
+  assert.ok(expectedJobNames.includes("Packages / 0"));
+  assert.ok(expectedJobNames.includes("Packages / 1"));
   assert.equal(new Set(expectedJobNames).size, expectedJobNames.length);
 });
 

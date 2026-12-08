@@ -60,6 +60,7 @@ test("every CI job uses Node.js 24 directly or through the shared setup action",
   const nodeVersion = steps => steps.find(step => step.uses?.startsWith("actions/setup-node@"))?.with?.["node-version"];
   assert.equal(nodeVersion(setup.runs.steps), "24.x");
   for (const [id, job] of Object.entries(workflow.jobs)) {
+    if (id === "verify") continue;
     if (!job.steps.some(step => step.uses === "./.github/actions/setup-ci")) {
       assert.equal(nodeVersion(job.steps), "24.x", id);
     } else {

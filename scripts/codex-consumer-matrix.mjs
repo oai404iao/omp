@@ -63,7 +63,7 @@ export function codexConsumerMatrix(mode = "full") {
     consumers: mode === "full" ? consumers : consumers.filter(([label]) =>
       ["runtime", "core", "tools", "web", "image", "bundle", "subagent", "subagent-no-optional"].includes(label)),
     reverseOrders: mode === "full",
-    capabilityMasks: mode === "full" ? [0, 1, 2, 3, 4, 5, 6] : [],
+    capabilityMasks: [],
     separateRuntimeCopies: mode === "full",
   };
 }

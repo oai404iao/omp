@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createPlan } from "./plan.mjs";
+import { createPlan, shardPackages } from "./plan.mjs";
 import { verifyAggregate } from "./aggregate.mjs";
 
 function fixture(event = "push") {
   const plan = { ...createPlan({ mode: "full" }), sourceSha: "b".repeat(40) };
   const outputs = {
-    packages: JSON.stringify(plan.packages), suites: JSON.stringify(plan.suites), full: "true",
+    packages: JSON.stringify(plan.packages),
+    package_shards: JSON.stringify(shardPackages(plan.packages)),
+    suites: JSON.stringify(plan.suites), full: "true",
     has_packages: "true", has_suites: "true",
   };
   return { plan, event, sha: plan.sourceSha, needs: {
@@ -52,7 +54,7 @@ test("matrix outputs and source must match the actual plan", () => {
 test("only an explicitly empty selection permits skipped package and suite matrices", () => {
   const input = fixture("pull_request");
   input.plan = { ...input.plan, mode: "affected", full: false, packages: [], suites: [], reasons: ["Repository documentation only"] };
-  Object.assign(input.needs.plan.outputs, { packages: "[]", suites: "[]", has_packages: "false", has_suites: "false", full: "false" });
+  Object.assign(input.needs.plan.outputs, { packages: "[]", package_shards: "[]", suites: "[]", has_packages: "false", has_suites: "false", full: "false" });
   Object.assign(input.needs.packages, { result: "skipped" });
   Object.assign(input.needs.suites, { result: "skipped" });
   assert.equal(verifyAggregate(input), true);

@@ -7,11 +7,12 @@ const repositoryName = "oai404iao/omp";
 const workflowPath = ".github/workflows/ci.yml";
 // Deliberately pin the reviewed full-coverage graph, not merely its job names.
 // Workflow changes must update this digest and the graph's policy tests together.
-export const coverageWorkflowSha256 = "e8f56dfdb884fba66f01b919220b31b7660c35ca2d4417664b0c37c14864207d";
+export const coverageWorkflowSha256 = "3ac717ca861021dec2557f1009f9b3d5a01d5c0c643e6176081fb4a6cb24e152";
 export const expectedJobNames = [
   "Verification plan",
   "Repository policy",
-  "Packages",
+  "Packages / 0",
+  "Packages / 1",
   ...["composition", "consumers", "infrastructure"].map(suite => `Suite / ${suite}`),
   "Verification / Required",
 ];

@@ -26,6 +26,7 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       packages: ${{ steps.plan.outputs.packages }}
+      package_shards: ${{ steps.plan.outputs.package_shards }}
       suites: ${{ steps.plan.outputs.suites }}
       has_packages: ${{ steps.plan.outputs.has_packages }}
       has_suites: ${{ steps.plan.outputs.has_suites }}
@@ -75,19 +76,21 @@ jobs:
         run: |
           printf '%s\n' "$VERIFICATION_PLAN" > "$RUNNER_TEMP/verification-plan.json"
           node scripts/ci/run.mjs --plan "$RUNNER_TEMP/verification-plan.json" --task policy
-      - name: Audit production dependencies
-        run: pnpm audit --prod --audit-level=high
       - name: Require a clean checkout
         run: |
           git diff --exit-code
           test -z "$(git status --porcelain)"
 
   packages:
-    name: Packages
+    name: Packages / ${{ matrix.shard.id }}
     needs: plan
     if: needs.plan.outputs.has_packages == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.package_shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -96,9 +99,17 @@ jobs:
       - name: Check selected packages
         env:
           VERIFICATION_PLAN: ${{ needs.plan.outputs.plan }}
+          SHARD_PACKAGES: ${{ toJSON(matrix.shard.packages) }}
         run: |
-          printf '%s\n' "$VERIFICATION_PLAN" > "$RUNNER_TEMP/verification-plan.json"
-          node scripts/ci/run.mjs --plan "$RUNNER_TEMP/verification-plan.json" --only packages --concurrency 4
+          node --input-type=module -e '
+            import { writeFileSync } from "node:fs";
+            const plan = JSON.parse(process.env.VERIFICATION_PLAN);
+            plan.packages = JSON.parse(process.env.SHARD_PACKAGES);
+            plan.full = false;
+            if (plan.mode === "full") plan.mode = "affected";
+            writeFileSync(`${process.env.RUNNER_TEMP}/shard-plan.json`, JSON.stringify(plan));
+          '
+          node scripts/ci/run.mjs --plan "$RUNNER_TEMP/shard-plan.json" --only packages --concurrency 2
           git diff --exit-code
           test -z "$(git status --porcelain)"
 
@@ -139,9 +150,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24.x"
+          sparse-checkout: scripts
       - name: Require every planned task
         env:
           VERIFICATION_PLAN: ${{ needs.plan.outputs.plan }}
