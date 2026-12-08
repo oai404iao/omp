@@ -48,13 +48,12 @@ test("dependency declaration coverage compares the PR base in the required polic
 });
 
 test("the required check always aggregates the planned coverage graph", () => {
-  const { verify, "trusted-main-coverage": coverage } = workflow.jobs;
+  const { verify } = workflow.jobs;
   assert.equal(verify.name, "Verification / Required");
   assert.ok(expectedJobNames.includes(verify.name));
   assert.equal(verify.if, "always()");
   assert.equal(verify.strategy, undefined);
   assert.deepEqual(verify.needs, ["plan", "policy", "packages", "suites"]);
-  assert.deepEqual(coverage.needs, [...verify.needs, "verify"]);
 });
 
 test("every CI job uses Node.js 24 directly or through the shared setup action", () => {

@@ -151,8 +151,8 @@ composition 和 consumer 套件。独立 Telegram 发布无需重跑无关 Codex
 只读 publish 验证 job 用 `actions: read` 查询规范 GitHub CI。仅当发布 SHA 的**最新
 main push run／attempt**成功，且以下全部完成，才允许复用源码行为结果：
 
-- 全部包 job 和 3 个共享套件（Node 24、Pi 1.5.2，使用根锁）；
-- `Verification / Required` 和 `Trusted main coverage / v1`；
+- `Packages` 与 3 个共享套件（Node 24、Pi 1.5.2，使用根锁）；
+- `Verification / Required`（在 `push` 到 `main` 时强制校验 `plan.full === true`）；
 - `.github/workflows/ci.yml` 的内容匹配 `scripts/ci/trusted-main.mjs` 固定的已审阅 SHA-256；
 - API 完整分页、repository／head 身份、每个 job 的 run／attempt／SHA 均一致；live main 仍等于发布 SHA。
 

@@ -38,15 +38,28 @@ export function commandRunner(command, { root = repositoryRoot, signal } = {}) {
   });
 }
 
+const heavyPackageOrder = ["package:pi-subagent", "package:pi-codex-core",
+  "package:pi-codex-tools", "package:pi-codex-runtime"];
+function scheduleOrder(entries) {
+  const rank = id => {
+    const idx = heavyPackageOrder.indexOf(id);
+    return idx === -1 ? heavyPackageOrder.length : idx;
+  };
+  return [...entries].sort((a, b) => rank(a.id) - rank(b.id));
+}
+
 /** Policy is a barrier; failures in a pool task do not hide other task results. */
-export async function executePlan(value, { concurrency = 2, task, skipPolicy = false, runner = commandRunner,
+export async function executePlan(value, { concurrency = 2, task, only, skipPolicy = false, runner = commandRunner,
   root = repositoryRoot, signal, now = () => performance.now() } = {}) {
   validatePlan(value);
   concurrency = validateConcurrency(concurrency);
   const available = tasksForPlan(value);
   if (task && !available.some(entry => entry.id === task)) throw new Error(`Task not present in plan: ${task}`);
+  if (only && only !== "packages") throw new Error(`Unsupported --only filter: ${only}`);
+  if (only && task) throw new Error("--only cannot be combined with --task");
   if (typeof skipPolicy !== "boolean" || (skipPolicy && task === "policy")) throw new Error("Invalid skip-policy selection");
   const selected = task ? available.filter(entry => entry.id === task)
+    : only === "packages" ? scheduleOrder(available.filter(entry => entry.id.startsWith("package:")))
     : available.filter(entry => !skipPolicy || entry.id !== "policy");
   const started = now();
   const results = new Map();
@@ -101,7 +114,7 @@ export function parseRunArgs(args) {
       options.skipPolicy = true;
       continue;
     }
-    const key = { "--plan": "planPath", "--task": "task", "--concurrency": "concurrency", "--report": "report" }[args[i]];
+    const key = { "--plan": "planPath", "--task": "task", "--only": "only", "--concurrency": "concurrency", "--report": "report" }[args[i]];
     if (!key) { planArgs.push(args[i]); continue; }
     if (key in options || args[i + 1] === undefined || args[i + 1].startsWith("--")) throw new Error(`Invalid argument: ${args[i]}`);
     options[key] = args[++i];

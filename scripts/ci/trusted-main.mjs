@@ -1,21 +1,19 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, writeFileSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { workspaces } from "../workspaces.mjs";
 
 const repositoryName = "oai404iao/omp";
 const workflowPath = ".github/workflows/ci.yml";
 // Deliberately pin the reviewed full-coverage graph, not merely its job names.
 // Workflow changes must update this digest and the graph's policy tests together.
-export const coverageWorkflowSha256 = "ba0334cdfceda2da4ed07b84bee9f21662148c083377e0dfbf0d00fa94ab74ed";
+export const coverageWorkflowSha256 = "e8f56dfdb884fba66f01b919220b31b7660c35ca2d4417664b0c37c14864207d";
 export const expectedJobNames = [
-  "Verification plan", "Repository policy",
-  ...workspaces.map(entry => entry.directory)
-    .map(directory => `Package / ${basename(directory)}`),
+  "Verification plan",
+  "Repository policy",
+  "Packages",
   ...["composition", "consumers", "infrastructure"].map(suite => `Suite / ${suite}`),
   "Verification / Required",
-  "Trusted main coverage / v1",
 ];
 const isId = value => Number.isSafeInteger(value) && value > 0;
 const isSha = value => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);

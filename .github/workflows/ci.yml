@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -45,7 +45,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if [[ "$CI_EVENT" == "pull_request" ]]; then
-            node scripts/ci/plan.mjs --base "$BASE_SHA" --head "$GITHUB_SHA" --shadow --github-output "$GITHUB_OUTPUT" --output "$RUNNER_TEMP/verification-plan.json"
+            node scripts/ci/plan.mjs --base "$BASE_SHA" --head "$GITHUB_SHA" --github-output "$GITHUB_OUTPUT" --output "$RUNNER_TEMP/verification-plan.json"
           else
             node scripts/ci/plan.mjs --full --head "$GITHUB_SHA" --github-output "$GITHUB_OUTPUT" --output "$RUNNER_TEMP/verification-plan.json"
           fi
@@ -74,7 +74,7 @@ jobs:
           VERIFICATION_PLAN: ${{ needs.plan.outputs.plan }}
         run: |
           printf '%s\n' "$VERIFICATION_PLAN" > "$RUNNER_TEMP/verification-plan.json"
-          node scripts/ci/run.mjs --plan "$RUNNER_TEMP/verification-plan.json" --task policy --report "$RUNNER_TEMP/policy-timings.json"
+          node scripts/ci/run.mjs --plan "$RUNNER_TEMP/verification-plan.json" --task policy
       - name: Audit production dependencies
         run: pnpm audit --prod --audit-level=high
       - name: Require a clean checkout
@@ -83,42 +83,28 @@ jobs:
           test -z "$(git status --porcelain)"
 
   packages:
-    name: Package / ${{ matrix.package }}
-    needs: [plan, policy]
+    name: Packages
+    needs: plan
     if: needs.plan.outputs.has_packages == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        package: ${{ fromJSON(needs.plan.outputs.packages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-ci
-      - name: Check selected package
+      - name: Check selected packages
         env:
           VERIFICATION_PLAN: ${{ needs.plan.outputs.plan }}
-          PACKAGE: ${{ matrix.package }}
         run: |
           printf '%s\n' "$VERIFICATION_PLAN" > "$RUNNER_TEMP/verification-plan.json"
-          node scripts/ci/run.mjs --plan "$RUNNER_TEMP/verification-plan.json" --task "package:$PACKAGE" --report "$RUNNER_TEMP/timings.json"
+          node scripts/ci/run.mjs --plan "$RUNNER_TEMP/verification-plan.json" --only packages --concurrency 4
           git diff --exit-code
           test -z "$(git status --porcelain)"
-      - name: Upload package timings
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: timings-${{ matrix.package }}
-          path: ${{ runner.temp }}/timings.json
-          if-no-files-found: ignore
-          retention-days: 7
 
   suites:
     name: Suite / ${{ matrix.suite }}
-    needs: [plan, policy]
+    needs: plan
     if: needs.plan.outputs.has_suites == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -139,17 +125,9 @@ jobs:
           OMP_CODEX_CONSUMER_MODE: ${{ github.event_name == 'pull_request' && 'smoke' || 'full' }}
         run: |
           printf '%s\n' "$VERIFICATION_PLAN" > "$RUNNER_TEMP/verification-plan.json"
-          node scripts/ci/run.mjs --plan "$RUNNER_TEMP/verification-plan.json" --task "$SUITE" --report "$RUNNER_TEMP/timings.json"
+          node scripts/ci/run.mjs --plan "$RUNNER_TEMP/verification-plan.json" --task "$SUITE"
           git diff --exit-code
           test -z "$(git status --porcelain)"
-      - name: Upload suite timings
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: timings-${{ matrix.suite }}
-          path: ${{ runner.temp }}/timings.json
-          if-no-files-found: ignore
-          retention-days: 7
 
   verify:
     name: Verification / Required
@@ -169,25 +147,4 @@ jobs:
           VERIFICATION_PLAN: ${{ needs.plan.outputs.plan }}
           CI_NEEDS: ${{ toJSON(needs) }}
           CI_EVENT: ${{ github.event_name }}
-        run: node scripts/ci/aggregate.mjs
-
-  trusted-main-coverage:
-    name: Trusted main coverage / v1
-    needs: [plan, policy, packages, suites, verify]
-    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "24.x"
-      - name: Certify complete main coverage
-        env:
-          VERIFICATION_PLAN: ${{ needs.plan.outputs.plan }}
-          CI_NEEDS: ${{ toJSON(needs) }}
-          CI_EVENT: ${{ github.event_name }}
-          REQUIRE_FULL_COVERAGE: "1"
         run: node scripts/ci/aggregate.mjs
