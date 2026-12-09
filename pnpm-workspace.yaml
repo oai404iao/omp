@@ -19,3 +19,9 @@ allowBuilds:
   '@google/genai': true
   esbuild: true
   protobufjs: true
+
+# Upstream Pi 1.5.2 pins vulnerable versions; keep the fixes scoped to its two consumers.
+overrides:
+  '@earendil-works/pi-coding-agent@1.5.2>cross-spawn': 7.1.2
+  '@earendil-works/pi-coding-agent@1.5.2>minimatch': 11.0.10
+  '@earendil-works/pi-mcp@1.5.2>cross-spawn': 7.1.2
