@@ -1,5 +1,15 @@
 # @oai404iao/pi-codex-web-search
 
+## 1.2.3
+
+### Patch Changes
+
+- 3c4af3c: This release removes `/fast` and `fastMode`. Use `/service_tier` and `config.json`'s `service_tier` to choose `auto`, `default`, `flex`, `priority`, or `ultrafast`. The default omits the request field. Set local pricing multipliers in model profiles with `serviceTierCostMultipliers`.
+  
+  Update the runtime, core, tools, wrappers, and subagent dependency floors together so the Responses shim and subagents share the same service tier state.
+- Updated dependencies [3c4af3c]
+  - @oai404iao/pi-codex-tools@0.3.0
+
 ## 1.2.2
 
 ### Patch Changes
