@@ -139,7 +139,8 @@ export function lookupDistTags(name) {
   if (result.status !== 0) {
     throw new Error(`npm dist-tag lookup failed for ${name}: ${(result.stderr || result.stdout).trim()}`);
   }
-  const value = JSON.parse(result.stdout);
+  const response = JSON.parse(result.stdout);
+  const value = Array.isArray(response) && response.length === 1 ? response[0] : response;
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`npm returned malformed dist-tags for ${name}`);
   }
