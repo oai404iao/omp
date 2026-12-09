@@ -2,7 +2,7 @@
 
 # @oai404iao/pi-codex-core
 
-为 Pi 的精确模型 profile 提供 Codex Responses 引擎：Standard/Lite 请求格式、SSE/WebSocket、连接预热、安全续传、原生压缩，以及状态诊断和 Fast 命令。
+为 Pi 的精确模型 profile 提供 Codex Responses 引擎：Standard/Lite 请求格式、SSE/WebSocket、连接预热、安全续传、原生压缩，以及状态诊断和 `/service_tier` 命令。
 
 适合只需要传输/压缩增强，或想自己组合工具的用户。**core 不注册 `apply_patch`、`web_search` 或 `image_generation`。** 需要这些工具时另加 [tools](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-tools#readme)，需要一次加载全部功能则使用 [组合包](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-minimal-tools#readme)。本地看图使用 Pi 原生 `read`。
 
@@ -41,18 +41,18 @@ core 只依赖共享 runtime 和传输库，不依赖 tools 或兼容外观包�
 | --- | --- |
 | `/codex-minimal-tools` | 当前模型、配置路径、profile 哈希、有效能力和 active 工具状态 |
 | `/codex-minimal-tools:doctor` | 配置/目录诊断及认证状态；`/codex-minimal-tools doctor` 为同义用法 |
-| `/fast` | 切换当前会话 Fast 状态 |
-| `/fast on`、`/fast off` | 显式设置当前会话 Fast |
-| `/fast status` | 同时查看会话选择、配置默认值、当前模型是否支持 |
+| `/service_tier` 或 `/service_tier status` | 查看会话档位和配置默认值 |
+| `/service_tier <档位>` | 选择 `auto`、`default`、`flex`、`priority` 或 `ultrafast` |
+| `/service_tier unset` | 省略请求中的 `service_tier` |
 | `/compact` | Pi 原生命令；压缩由当前 profile 与 checkpoint 状态决定 |
 
 命令沿用旧组合包名称，并不意味着 core 同时安装工具。`/image-gen` 属于 tools。
 
-### Fast 的作用范围
+### 服务档位
 
-`config.json.fastMode` 只是新会话默认值。`/fast` 把选择持久化为不进入模型上下文的会话条目，不重写配置。选择跟随当前会话分支，支持 resume、`/reload`、fork 和 clone。子代理在下一次请求（包括 followup）跟随主代理的当前选择，已经发出的请求不变。
+`config.json` 中的 `service_tier` 设定新会话的档位。省略或设为 `null` 时，请求省略该字段。显式选择 `auto` 或 `default` 时，请求发送对应值。
 
-只有 profile 明确配置 Fast service tier 的模型受影响。不支持 Fast 时可以保存选择，但不会发送该 tier。profile 的 `costMultiplier` 是 Pi 报告费用的配置倍率，不是对服务真实定价或账号资格的承诺。
+`/service_tier` 只保存当前会话的选择，支持 resume、`/reload`、分支、fork 和 clone。子代理的每次新请求都跟随主代理当前的档位。扩展在启用的 Responses shim 中发送档位，实际可用性由服务端按模型、端点和账号决定。
 
 ## 配置
 
@@ -69,9 +69,9 @@ agent 目录规则、全部字段及迁移表见 [runtime 配置说明](https://
 
 | 字段 | 默认值 | 作用 |
 | --- | --- | --- |
-| `enabled` | `true` | 是否启用引擎与压缩；诊断/Fast 命令仍保留 |
+| `enabled` | `true` | 是否启用引擎与压缩；诊断和 `/service_tier` 命令仍保留 |
 | `webSocketEnabled` | `true` | `false` 强制 SSE 并禁用全部 WS 预热，不改模型 profile |
-| `fastMode` | `false` | 新会话 Fast 默认值 |
+| `service_tier` | `null` | 新会话的 Responses 服务档位 |
 | `codexRequestExtensions` | `true` | 可选 Codex 身份/元数据，不控制格式、传输或原生压缩 |
 | `endpoint_config` | `[]` | 按 Pi 认证解析后的 provider/base URL 声明允许的模式、传输和能力 |
 
@@ -81,7 +81,7 @@ agent 目录规则、全部字段及迁移表见 [runtime 配置说明](https://
 {
   "$schema": "https://unpkg.com/@oai404iao/pi-codex-runtime/config.schema.json",
   "webSocketEnabled": false,
-  "fastMode": false
+  "service_tier": null
 }
 ```
 
@@ -114,11 +114,11 @@ agent 目录规则、全部字段及迁移表见 [runtime 配置说明](https://
 
 | profile | 引擎默认行为 |
 | --- | --- |
-| `openai/gpt-6.1-sol` | 继承 `openai/gpt-5.6-sol`：Lite、auto WS/SSE、预热、Responses 原生压缩、Fast 可用（priority、2x 配置倍率） |
-| `openai/gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` | 独立的 Standard SSE；原生压缩、预热、Fast 和远程工具默认关闭 |
+| `openai/gpt-6.1-sol` | 继承 `openai/gpt-5.6-sol`：Lite、auto WS/SSE、预热、Responses 原生压缩，`priority` 费用倍率为 2 |
+| `openai/gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` | 独立的 Standard SSE；原生压缩、预热和远程工具默认关闭 |
 | 旧 `openai-codex/...` | 单独保留其冻结兼容 profile，不因相似名称获得现代 profile 的能力 |
 
-custom patch 和 standalone web/image 的 profile 配置只有在相应 tools 能力已加载时才有工具实现。以上默认值不证明账号可访问 Lite、预留端点或 Fast，也不验证实际费用。
+custom patch 和 standalone web/image 的 profile 配置只有在相应 tools 能力已加载时才有工具实现。以上默认值不证明账号可访问 Lite、预留端点或指定档位，也不验证实际费用。
 GPT-6.2 的默认值和生效条件见 [runtime 内置兼容性默认值](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-runtime#内置兼容性默认值)。
 
 ### GPT-6 思考等级

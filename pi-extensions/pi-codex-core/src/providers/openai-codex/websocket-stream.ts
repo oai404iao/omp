@@ -107,6 +107,7 @@ export async function processWebSocketStream<TApi extends Api>(
 				stream,
 				model,
 				options,
+				wireRequestBody.service_tier,
 				requestMetadata.codexRequestExtensions === false ? undefined : options?.sessionId,
 				deps,
 				cwd,

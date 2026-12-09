@@ -31,6 +31,10 @@
       "type": "string",
       "pattern": "^[^\\s/]+/\\S+$"
     },
+    "serviceTierCostMultiplier": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
     "model": {
       "type": "object",
       "additionalProperties": false,
@@ -202,44 +206,16 @@
           "enum": ["pi", "responses"],
           "description": "Pi summary compaction or Codex remote compaction v2 through Responses."
         },
-        "fast": {
-          "description": "Disable Fast mode for this model or configure its service tier and optional usage-cost multiplier.",
-          "if": {
-            "type": "boolean"
-          },
-          "then": {
-            "const": false
-          },
-          "else": {
-            "type": "object"
-          },
-          "defaultSnippets": [
-            {
-              "label": "Disable Fast mode",
-              "description": "Do not enable a Fast service tier for this model.",
-              "body": false
-            },
-            {
-              "label": "Configure Fast mode",
-              "description": "Configure the Responses service tier used by the global Fast toggle.",
-              "body": {
-                "serviceTier": "priority"
-              }
-            }
-          ],
+        "serviceTierCostMultipliers": {
+          "description": "Multipliers applied to reported request cost for the named service tiers on the Responses shim. Omit to inherit. An object replaces the inherited or bundled map, and an empty object clears it.",
+          "type": "object",
           "additionalProperties": false,
-          "required": ["serviceTier"],
           "properties": {
-            "serviceTier": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Responses service_tier value sent when the global Fast toggle is enabled."
-            },
-            "costMultiplier": {
-              "type": "number",
-              "exclusiveMinimum": 0,
-              "description": "Optional multiplier applied to Pi's reported request cost for this tier."
-            }
+            "auto": { "$ref": "#/$defs/serviceTierCostMultiplier" },
+            "default": { "$ref": "#/$defs/serviceTierCostMultiplier" },
+            "flex": { "$ref": "#/$defs/serviceTierCostMultiplier" },
+            "priority": { "$ref": "#/$defs/serviceTierCostMultiplier" },
+            "ultrafast": { "$ref": "#/$defs/serviceTierCostMultiplier" }
           }
         }
       }

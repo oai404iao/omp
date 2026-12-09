@@ -52,7 +52,7 @@ Codex 的 `loadSettings(cwd)` 不读取项目覆盖；当前工作目录不是�
 | `imageGeneration` | `true` | 图像生成全局开关，不影响图像输入、历史回放或其他能力 |
 | `webSocketEnabled` | `true` | `false` 强制 Responses SSE，同时关闭 WS 预热 |
 | `codexRequestExtensions` | `true` | 可选 Codex 身份、请求元数据等增强；不是 Lite/压缩总开关 |
-| `fastMode` | `false` | 仅在 profile 和端点支持时启用 Fast |
+| `service_tier` | `null` | 新会话的 Responses 服务档位。`null` 省略请求字段 |
 
 工具全局关闭会跳过该能力的工具、命令和专用 renderer 注册，并阻止该能力的新任务或请求，
 但保留历史回放。模型 profile 的开关独立存在：全局 `true` 不会给未知模型添加能力，

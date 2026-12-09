@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { CodexRequestProfileOverride } from "./codex-request-profile.js";
 import { parseEndpointConfig, type EndpointConfig } from "./endpoint-config.js";
 import type { WebSearchProfile } from "./model-catalog/types.js";
+import { isServiceTier, type ServiceTier } from "./service-tier.js";
 
 export const PACKAGE_NAME = "pi-codex-minimal-tools";
 export const CONFIG_FILE_NAME = "config.json";
@@ -16,7 +17,7 @@ export interface CodexGlobalSettings {
 	glyphStyle: "unicode" | "ascii";
 	autoEnable: boolean;
 	webSocketEnabled: boolean;
-	fastMode: boolean;
+	service_tier: ServiceTier | null;
 	applyPatch: boolean;
 	webSearch: false | { mode: NonNullable<WebSearchProfile["mode"]> };
 	imageGeneration: boolean;
@@ -44,7 +45,7 @@ export const DEFAULT_GLOBAL_SETTINGS: Readonly<CodexGlobalSettings> = {
 	glyphStyle: "unicode",
 	autoEnable: true,
 	webSocketEnabled: true,
-	fastMode: false,
+	service_tier: null,
 	applyPatch: true,
 	webSearch: { mode: DEFAULT_WEB_SEARCH_MODE },
 	imageGeneration: true,
@@ -212,7 +213,7 @@ export function loadSettings(_cwd?: string): CodexMinimalToolsSettings {
 		nativeProviderTools: boolSetting(raw, "nativeProviderTools"),
 		openaiTransport: openaiTransportSetting(raw),
 		openaiWebSocketPrewarm: boolSetting(raw, "openaiWebSocketPrewarm"),
-		fastMode: boolSetting(raw, "fastMode"),
+		service_tier: isServiceTier(raw.service_tier) ? raw.service_tier : DEFAULT_GLOBAL_SETTINGS.service_tier,
 		applyPatch: boolSetting(raw, "applyPatch"),
 		webSearch: raw.webSearch === false ? false : {
 			mode: webSearchMode === "cached" || webSearchMode === "indexed" || webSearchMode === "live"

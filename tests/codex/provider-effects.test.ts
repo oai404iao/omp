@@ -21,7 +21,7 @@ async function* nativeEvents(): AsyncIterable<StreamEventShape> {
 function run(context: ReturnType<typeof captureContext>, effects: ProviderStreamEffects = {}) {
 	return processCapturedResponsesStream(
 		nativeEvents(), context.output, context.stream, responsesModel,
-		{ signal: context.signal }, undefined, effects, context.cwd, context.requestPrompt, [], [],
+		{ signal: context.signal }, undefined, undefined, effects, context.cwd, context.requestPrompt, [], [],
 	);
 }
 
@@ -79,7 +79,7 @@ test("observers are response-local and uncaught observer errors close the upstre
 	}
 	const context = captureContext();
 	await assert.rejects(processCapturedResponsesStream(
-		events(), context.output, context.stream, responsesModel, undefined, undefined,
+		events(), context.output, context.stream, responsesModel, undefined, undefined, undefined,
 		{ createEventObserver: () => () => { throw new Error("observer failed"); } },
 		context.cwd, undefined, [], [],
 	), /observer failed/);

@@ -1,3 +1,5 @@
+import type { ServiceTier } from "../service-tier.js";
+
 export type ResponsesEndpoint = "auto" | "openai" | "codex";
 export type ResponsesMode = "standard" | "lite";
 export type ReasoningSummary = "auto" | "concise" | "detailed" | "none";
@@ -46,10 +48,7 @@ export interface ModelToolsProfilePatch {
 	imageGeneration?: false | "standalone";
 }
 
-export interface FastModeProfile {
-	serviceTier: string;
-	costMultiplier?: number;
-}
+export type ServiceTierCostMultipliers = Partial<Record<ServiceTier, number>>;
 
 export interface ModelProfilePatch {
 	id: string;
@@ -58,7 +57,7 @@ export interface ModelProfilePatch {
 	responses?: ResponsesProfilePatch;
 	tools?: ModelToolsProfilePatch;
 	compaction?: NativeCompactionMode;
-	fast?: false | FastModeProfile;
+	serviceTierCostMultipliers?: ServiceTierCostMultipliers;
 }
 
 export interface ModelCatalogFile {
@@ -93,7 +92,7 @@ export interface EffectiveModelProfile {
 	responses: EffectiveResponsesProfile;
 	tools: EffectiveModelToolsProfile;
 	compaction: NativeCompactionMode;
-	fast: false | FastModeProfile;
+	serviceTierCostMultipliers: ServiceTierCostMultipliers;
 }
 
 export type ModelProfileSource = "bundled" | "user" | "legacy";

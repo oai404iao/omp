@@ -6,16 +6,17 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { SessionManager, type ExtensionAPI, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import {
-	FAST_MODE_CUSTOM_TYPE,
-	installFastModeLifecycle,
-	sessionFastMode,
-	setSessionFastMode,
-	type FastModeSessionView,
-} from "@oai404iao/pi-codex-runtime/internal/fast-mode-state";
+	SERVICE_TIER_CUSTOM_TYPE,
+	installServiceTierLifecycle,
+	sessionServiceTier,
+	setSessionServiceTier,
+	type ServiceTierSessionView,
+} from "@oai404iao/pi-codex-runtime/internal/service-tier-state";
+import type { ServiceTier } from "@oai404iao/pi-codex-runtime/internal/service-tier";
 import { configPath, loadSettings } from "@oai404iao/pi-codex-runtime/internal/settings";
 
-function fixture(t: TestContext, enabled = false) {
-	const agentDir = mkdtempSync(join(tmpdir(), "pi-codex-fast-state-"));
+function fixture(t: TestContext, tier: ServiceTier | null = null) {
+	const agentDir = mkdtempSync(join(tmpdir(), "pi-codex-service-tier-state-"));
 	const previous = process.env.PI_CODING_AGENT_DIR;
 	process.env.PI_CODING_AGENT_DIR = agentDir;
 	t.after(() => {
@@ -25,14 +26,14 @@ function fixture(t: TestContext, enabled = false) {
 	});
 	const path = configPath();
 	mkdirSync(dirname(path), { recursive: true });
-	const writeDefault = (fastMode: boolean) => {
-		writeFileSync(path, `${JSON.stringify({ fastMode, webSearchEnabled: false }, null, 2)}\n`);
+	const writeDefault = (tier: ServiceTier | null) => {
+		writeFileSync(path, `${JSON.stringify({ service_tier: tier }, null, 2)}\n`);
 	};
-	writeDefault(enabled);
+	writeDefault(tier);
 	return { path, writeDefault };
 }
 
-function lifecycle(t: TestContext, session: SessionManager, parent?: FastModeSessionView) {
+function lifecycle(t: TestContext, session: SessionManager, parent?: ServiceTierSessionView) {
 	type Handler = (event: unknown, ctx: { sessionManager: SessionManager }) => unknown;
 	const handlers = new Map<string, Handler[]>();
 	const bus = new EventEmitter();
@@ -51,7 +52,7 @@ function lifecycle(t: TestContext, session: SessionManager, parent?: FastModeSes
 		},
 	} as unknown as ExtensionAPI);
 	const pi = createApi();
-	installFastModeLifecycle(pi, parent);
+	installServiceTierLifecycle(pi, parent);
 	const emit = (name: string, next = current) => {
 		current = next;
 		for (const handler of handlers.get(name) ?? []) handler({ type: name }, { sessionManager: current });
@@ -63,11 +64,11 @@ function lifecycle(t: TestContext, session: SessionManager, parent?: FastModeSes
 		tree: () => emit("session_tree"),
 		beforeStart: () => emit("before_agent_start"),
 		shutdown: () => emit("session_shutdown"),
-		set: (enabled: boolean) => setSessionFastMode(pi, current, enabled),
+		set: (tier: ServiceTier | null) => setSessionServiceTier(pi, current, tier),
 		bindings: (name: string) => handlers.get(name)?.length ?? 0,
-		install: (nextParent?: FastModeSessionView) => {
+		install: (nextParent?: ServiceTierSessionView) => {
 			const wrapper = createApi();
-			installFastModeLifecycle(wrapper, nextParent);
+			installServiceTierLifecycle(wrapper, nextParent);
 			return wrapper;
 		},
 	};
@@ -76,78 +77,79 @@ function lifecycle(t: TestContext, session: SessionManager, parent?: FastModeSes
 function savedStates(session: SessionManager) {
 	return session.getBranch().filter(
 		(entry): entry is Extract<SessionEntry, { type: "custom" }> =>
-			entry.type === "custom" && entry.customType === FAST_MODE_CUSTOM_TYPE,
+			entry.type === "custom" && entry.customType === SERVICE_TIER_CUSTOM_TYPE,
 	);
 }
 
-function value(session: SessionManager, fallback = false): boolean {
-	return sessionFastMode(session.getSessionId(), fallback);
+function value(session: SessionManager, fallback: ServiceTier | null = null): ServiceTier | null {
+	return sessionServiceTier(session.getSessionId(), fallback);
 }
 
 test("new sessions snapshot the configured default without rewriting config", t => {
-	const config = fixture(t, true);
+	const config = fixture(t, "priority");
 	const before = readFileSync(config.path, "utf8");
 	const session = SessionManager.inMemory();
 	const runtime = lifecycle(t, session);
 	runtime.start();
-	assert.equal(value(session), true);
+	assert.equal(value(session), "priority");
 	assert.deepEqual(savedStates(session).map(entry => entry.data), [
-		{ version: 1, sessionId: session.getSessionId(), enabled: true },
+		{ version: 1, sessionId: session.getSessionId(), tier: "priority" },
 	]);
 	assert.equal(readFileSync(config.path, "utf8"), before);
 
-	config.writeDefault(false);
-	assert.equal(value(session), true);
+	config.writeDefault(null);
+	assert.equal(value(session), "priority");
 	runtime.start();
-	assert.equal(value(session), true);
+	assert.equal(value(session), "priority");
 	assert.equal(savedStates(session).length, 1);
 	const next = SessionManager.inMemory();
 	lifecycle(t, next).start();
-	assert.equal(value(next, true), false);
-	assert.equal(sessionFastMode(undefined, true), true);
-	assert.equal(sessionFastMode("unknown-session", false), false);
+	assert.equal(value(next, "priority"), null);
+	assert.equal(sessionServiceTier(undefined, "priority"), "priority");
+	assert.equal(sessionServiceTier("unknown-session", null), null);
 });
 
-test("setting session Fast mode persists entries but leaves defaults and other sessions untouched", t => {
-	const config = fixture(t);
+test("setting the session service tier persists entries but leaves defaults and other sessions untouched", t => {
+	const config = fixture(t, "default");
 	const before = readFileSync(config.path, "utf8");
 	const session = SessionManager.inMemory();
 	const other = SessionManager.inMemory();
 	const runtime = lifecycle(t, session);
 	runtime.start();
 	lifecycle(t, other).start();
-	runtime.set(true);
-	assert.equal(value(session), true);
-	assert.equal(value(other, true), false);
-	assert.equal(loadSettings().fastMode, false);
+	runtime.set("flex");
+	assert.equal(value(session), "flex");
+	assert.equal(value(other, "flex"), "default");
+	assert.equal(loadSettings().service_tier, "default");
 	assert.equal(readFileSync(config.path, "utf8"), before);
 	assert.deepEqual(savedStates(session).at(-1)?.data, {
-		version: 1, sessionId: session.getSessionId(), enabled: true,
+		version: 1, sessionId: session.getSessionId(), tier: "flex",
 	});
-	runtime.set(false);
-	assert.equal(value(session, true), false);
+	runtime.set(null);
+	assert.equal(value(session, "default"), null);
 	assert.equal(savedStates(session).length, 3);
 	assert.equal(readFileSync(config.path, "utf8"), before);
 });
 
-test("reload restores saved state rather than a changed default and ignores malformed entries", t => {
-	const config = fixture(t);
+test("reload restores a saved null tier and ignores malformed entries", t => {
+	const config = fixture(t, "flex");
 	const session = SessionManager.inMemory();
 	const old = lifecycle(t, session);
 	old.start();
-	old.set(true);
+	old.set(null);
 	old.shutdown();
-	assert.equal(value(session), false);
-	config.writeDefault(false);
+	assert.equal(value(session), null);
+	config.writeDefault("ultrafast");
 	for (const data of [
 		null,
-		{ version: 2, sessionId: session.getSessionId(), enabled: false },
-		{ version: 1, sessionId: session.getSessionId(), enabled: "false" },
-		{ version: 1, sessionId: session.getSessionId(), enabled: false, rootSessionId: 1 },
-	]) session.appendCustomEntry(FAST_MODE_CUSTOM_TYPE, data);
+		{ version: 2, sessionId: session.getSessionId(), tier: "auto" },
+		{ version: 1, sessionId: session.getSessionId() },
+		{ version: 1, sessionId: session.getSessionId(), tier: "invalid" },
+		{ version: 1, sessionId: session.getSessionId(), tier: "flex", rootSessionId: 1 },
+	]) session.appendCustomEntry(SERVICE_TIER_CUSTOM_TYPE, data);
 	const count = session.getEntries().length;
 	lifecycle(t, session).start();
-	assert.equal(value(session), true);
+	assert.equal(value(session, "ultrafast"), null);
 	assert.equal(session.getEntries().length, count);
 });
 
@@ -157,38 +159,42 @@ test("tree navigation restores only the active branch and forks detach inherited
 	const runtime = lifecycle(t, session);
 	runtime.start();
 	const initial = session.getLeafId()!;
-	runtime.set(true);
-	const enabledBranch = session.getLeafId()!;
+	runtime.set("priority");
+	const priorityBranch = session.getLeafId()!;
 	session.branch(initial);
 	runtime.tree();
-	assert.equal(value(session, true), false);
-	runtime.set(false);
-	session.branch(enabledBranch);
+	assert.equal(value(session, "priority"), null);
+	runtime.set("flex");
+	const flexBranch = session.getLeafId()!;
+	session.branch(priorityBranch);
 	runtime.tree();
-	assert.equal(value(session), true);
+	assert.equal(value(session), "priority");
+	session.branch(flexBranch);
+	runtime.tree();
+	assert.equal(value(session), "flex");
 
-	runtime.set(false);
+	runtime.set(null);
 	const child = SessionManager.inMemory();
 	lifecycle(t, child, session).start();
-	runtime.set(true);
+	runtime.set("priority");
 	assert.deepEqual(savedStates(child).at(-1)?.data, {
-		version: 1, sessionId: child.getSessionId(), enabled: false, rootSessionId: session.getSessionId(),
+		version: 1, sessionId: child.getSessionId(), tier: null, rootSessionId: session.getSessionId(),
 	});
 	const fork = SessionManager.inMemory(undefined, undefined, structuredClone(child.getBranch()));
 	assert.notEqual(fork.getSessionId(), child.getSessionId());
 	const forkRuntime = lifecycle(t, fork);
 	forkRuntime.start();
 	assert.deepEqual(savedStates(fork).at(-1)?.data, {
-		version: 1, sessionId: fork.getSessionId(), enabled: true,
+		version: 1, sessionId: fork.getSessionId(), tier: "priority",
 	});
-	runtime.set(false);
-	assert.equal(value(fork), true);
-	forkRuntime.set(false);
-	assert.equal(value(fork, true), false);
+	runtime.set(null);
+	assert.equal(value(fork), "priority");
+	forkRuntime.set(null);
+	assert.equal(value(fork, "priority"), null);
 });
 
 test("child and grandchild follow live root changes after intermediate unload and rehydration", t => {
-	fixture(t);
+	fixture(t, "flex");
 	const root = SessionManager.inMemory();
 	const rootRuntime = lifecycle(t, root);
 	rootRuntime.start();
@@ -200,33 +206,33 @@ test("child and grandchild follow live root changes after intermediate unload an
 	grandchildRuntime.start();
 	for (const session of [child, grandchild]) {
 		assert.deepEqual(savedStates(session).at(-1)?.data, {
-			version: 1, sessionId: session.getSessionId(), enabled: false, rootSessionId: root.getSessionId(),
+			version: 1, sessionId: session.getSessionId(), tier: "flex", rootSessionId: root.getSessionId(),
 		});
 	}
-	rootRuntime.set(true);
-	assert.equal(value(child), true);
-	assert.equal(value(grandchild), true);
-	assert.throws(() => childRuntime.set(false), /follows the main agent/);
-	assert.throws(() => grandchildRuntime.set(false), /follows the main agent/);
-	assert.equal(value(root), true);
+	rootRuntime.set("priority");
+	assert.equal(value(child), "priority");
+	assert.equal(value(grandchild), "priority");
+	assert.throws(() => childRuntime.set(null), /follows the main agent/);
+	assert.throws(() => grandchildRuntime.set(null), /follows the main agent/);
+	assert.equal(value(root), "priority");
 
 	childRuntime.shutdown();
-	rootRuntime.set(false);
-	assert.equal(value(grandchild, true), false);
+	rootRuntime.set(null);
+	assert.equal(value(grandchild, "priority"), null);
 	const lateGrandchild = SessionManager.inMemory();
 	lifecycle(t, lateGrandchild, child).start();
-	rootRuntime.set(true);
-	assert.equal(value(grandchild), true);
-	assert.equal(value(lateGrandchild), true);
+	rootRuntime.set("ultrafast");
+	assert.equal(value(grandchild), "ultrafast");
+	assert.equal(value(lateGrandchild), "ultrafast");
 	const rehydratedChild = lifecycle(t, child, root);
 	rehydratedChild.start();
-	assert.equal(value(child), true);
+	assert.equal(value(child), "ultrafast");
 	childRuntime.shutdown();
-	assert.equal(value(child), true);
+	assert.equal(value(child), "ultrafast");
 	grandchildRuntime.shutdown();
 	lifecycle(t, grandchild, child).start();
-	rootRuntime.set(false);
-	for (const session of [child, grandchild, lateGrandchild]) assert.equal(value(session, true), false);
+	rootRuntime.set(null);
+	for (const session of [child, grandchild, lateGrandchild]) assert.equal(value(session, "priority"), null);
 });
 
 test("saved inline state with an explicit parent restores inheritance and falls back after root shutdown", t => {
@@ -234,23 +240,23 @@ test("saved inline state with an explicit parent restores inheritance and falls 
 	const root = SessionManager.inMemory();
 	const rootRuntime = lifecycle(t, root);
 	rootRuntime.start();
-	rootRuntime.set(true);
+	rootRuntime.set("priority");
 	const child = SessionManager.inMemory();
 	const childRuntime = lifecycle(t, child, root);
 	childRuntime.start();
 	childRuntime.shutdown();
 	const restored = lifecycle(t, child, root);
 	restored.start();
-	rootRuntime.set(false);
-	assert.equal(value(child, true), false);
+	rootRuntime.set(null);
+	assert.equal(value(child, "priority"), null);
 	rootRuntime.shutdown();
-	assert.equal(value(child), true);
-	assert.throws(() => restored.set(false), /follows the main agent/);
+	assert.equal(value(child), "priority");
+	assert.throws(() => restored.set(null), /follows the main agent/);
 	lifecycle(t, root).start();
-	assert.equal(value(child, true), false);
+	assert.equal(value(child, "priority"), null);
 });
 
-test("standalone child resume snapshots live inherited state, detaches, and permits switching Fast mode", t => {
+test("standalone child resume snapshots live inherited state, detaches, and permits changing the tier", t => {
 	fixture(t);
 	const root = SessionManager.inMemory();
 	const rootRuntime = lifecycle(t, root);
@@ -258,34 +264,34 @@ test("standalone child resume snapshots live inherited state, detaches, and perm
 	const child = SessionManager.inMemory();
 	const inline = lifecycle(t, child, root);
 	inline.start();
-	rootRuntime.set(true);
+	rootRuntime.set("priority");
 	inline.shutdown();
 	const standalone = lifecycle(t, child);
 	standalone.start();
-	assert.equal(value(child), true);
+	assert.equal(value(child), "priority");
 	assert.deepEqual(savedStates(child).at(-1)?.data, {
-		version: 1, sessionId: child.getSessionId(), enabled: true,
+		version: 1, sessionId: child.getSessionId(), tier: "priority",
 	});
-	rootRuntime.set(false);
-	assert.equal(value(child), true);
-	standalone.set(false);
-	assert.equal(value(child, true), false);
-	rootRuntime.set(true);
-	assert.equal(value(child, true), false);
+	rootRuntime.set(null);
+	assert.equal(value(child), "priority");
+	standalone.set(null);
+	assert.equal(value(child, "priority"), null);
+	rootRuntime.set("priority");
+	assert.equal(value(child, "priority"), null);
 });
 
 test("child turn boundaries refresh the persisted fallback snapshot for standalone resume", t => {
-	fixture(t);
+	fixture(t, "priority");
 	const root = SessionManager.inMemory();
 	const rootRuntime = lifecycle(t, root);
 	rootRuntime.start();
 	const child = SessionManager.inMemory();
 	const inline = lifecycle(t, child, root);
 	inline.start();
-	rootRuntime.set(true);
+	rootRuntime.set(null);
 	inline.beforeStart();
 	assert.deepEqual(savedStates(child).at(-1)?.data, {
-		version: 1, sessionId: child.getSessionId(), enabled: true, rootSessionId: root.getSessionId(),
+		version: 1, sessionId: child.getSessionId(), tier: null, rootSessionId: root.getSessionId(),
 	});
 	const count = savedStates(child).length;
 	inline.beforeStart();
@@ -294,9 +300,21 @@ test("child turn boundaries refresh the persisted fallback snapshot for standalo
 	rootRuntime.shutdown();
 	const standalone = lifecycle(t, child);
 	standalone.start();
-	assert.equal(value(child), true);
-	standalone.set(false);
-	assert.equal(value(child, true), false);
+	assert.equal(value(child, "priority"), null);
+	standalone.set("flex");
+	assert.equal(value(child), "flex");
+});
+
+test("an unloaded parent's saved null tier overrides a configured default", t => {
+	fixture(t, "flex");
+	const root = SessionManager.inMemory();
+	const rootRuntime = lifecycle(t, root);
+	rootRuntime.start();
+	rootRuntime.set(null);
+	rootRuntime.shutdown();
+	const child = SessionManager.inMemory();
+	lifecycle(t, child, root).start();
+	assert.equal(value(child, "flex"), null);
 });
 
 for (const order of ["core-first", "inline-first"] as const) {
@@ -315,11 +333,11 @@ for (const order of ["core-first", "inline-first"] as const) {
 		assert.equal(runtime.bindings("session_shutdown"), 1);
 		runtime.start();
 		assert.equal(savedStates(child).length, 1);
-		rootRuntime.set(true);
-		assert.equal(value(child), true);
-		assert.throws(() => runtime.set(false), /follows the main agent/);
-		rootRuntime.set(false);
-		assert.equal(value(child, true), false);
+		rootRuntime.set("priority");
+		assert.equal(value(child), "priority");
+		assert.throws(() => runtime.set(null), /follows the main agent/);
+		rootRuntime.set(null);
+		assert.equal(value(child, "priority"), null);
 	});
 }
 
@@ -328,20 +346,20 @@ test("session replacement and shutdown release only the lifecycle's current owne
 	const first = SessionManager.inMemory();
 	const old = lifecycle(t, first);
 	old.start();
-	old.set(true);
+	old.set("priority");
 	const second = SessionManager.inMemory();
 	old.start(second);
-	assert.equal(value(first), false);
-	old.set(true);
+	assert.equal(value(first), null);
+	old.set("priority");
 	const replacement = lifecycle(t, second);
 	replacement.start();
 	old.shutdown();
-	assert.equal(value(second), true);
+	assert.equal(value(second), "priority");
 	old.shutdown();
-	assert.equal(value(second), true);
+	assert.equal(value(second), "priority");
 	replacement.shutdown();
-	assert.equal(value(second), false);
-	assert.equal(value(second, true), true);
+	assert.equal(value(second), null);
+	assert.equal(value(second, "priority"), "priority");
 });
 
 test("failed persistence does not change the effective session state", t => {
@@ -349,7 +367,7 @@ test("failed persistence does not change the effective session state", t => {
 	const session = SessionManager.inMemory();
 	lifecycle(t, session).start();
 	const failing = { appendEntry: () => { throw new Error("append failed"); } } as unknown as ExtensionAPI;
-	assert.throws(() => setSessionFastMode(failing, session, true), /append failed/);
-	assert.equal(value(session, true), false);
+	assert.throws(() => setSessionServiceTier(failing, session, "priority"), /append failed/);
+	assert.equal(value(session, "priority"), null);
 	assert.equal(savedStates(session).length, 1);
 });

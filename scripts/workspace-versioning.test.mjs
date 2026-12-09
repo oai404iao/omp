@@ -13,6 +13,7 @@ const toolsName = "@fixture/capability";
 const bundleName = "@fixture/bundle";
 const consumerName = "@fixture/optional-consumer";
 const unrelatedName = "@fixture/unrelated";
+const floorPlan = ".changeset/codex-compatibility-floors.json";
 
 function fixtureManifests() {
   return new Map([
@@ -96,7 +97,7 @@ test("the coordinated migration introduces only first-compatible stable floors, 
     writeFileSync(file, JSON.stringify(manifest));
     plan[consumer] = { [dep]: `^${index}.0.1` };
   }
-  const file = join(f.cwd, ".changeset/codex-compatibility-floors.json");
+  const file = join(f.cwd, floorPlan);
   writeFileSync(file, JSON.stringify(plan));
   const old = f.workspaceManifests(f.cwd);
   await assert.rejects(f.versionWorkspace(f.cwd, { updateLock: false }), /explicit patch release/);
@@ -112,6 +113,103 @@ test("the coordinated migration introduces only first-compatible stable floors, 
   assert.deepEqual(f.workspaceManifests(f.cwd), expected);
   assert.equal(existsSync(file), false);
   await f.checkWorkspace(f.cwd);
+});
+
+test("real Changesets applies staged caret floors using both packages' highest explicit bumps", async t => {
+  const f = await versioningFixture(t);
+  const plan = {
+    [toolsName]: { [runtimeName]: "^2.0.0" },
+    [bundleName]: { [toolsName]: "^2.1.0" },
+    [consumerName]: { [bundleName]: "^4.0.0" },
+  };
+  const file = join(f.cwd, floorPlan);
+  writeFileSync(file, JSON.stringify(plan));
+  writeFileSync(join(f.cwd, ".changeset/source.md"), `---
+"${runtimeName}": major
+"${toolsName}": minor
+"${bundleName}": major
+"${consumerName}": patch
+---
+
+Coordinated floors.
+`);
+  writeFileSync(join(f.cwd, ".changeset/another.md"), `---
+"${runtimeName}": patch
+"${consumerName}": minor
+---
+
+Other pending changes.
+`);
+  const expected = structuredClone(f.before);
+  for (const [name, version] of [[runtimeName, "2.0.0"], [toolsName, "2.1.0"], [bundleName, "4.0.0"], [consumerName, "4.1.0"]]) {
+    const manifest = expected.get(name);
+    manifest.version = version;
+    if (plan[name]) Object.assign(manifest.dependencies ?? manifest.optionalDependencies, plan[name]);
+  }
+
+  await f.versionWorkspace(f.cwd, { updateLock: false });
+  assert.deepEqual(f.workspaceManifests(f.cwd), expected);
+  assert.equal(existsSync(file), false);
+  await f.checkWorkspace(f.cwd);
+});
+
+test("staged caret floors reject incompatible edges, invalid targets, and uncoordinated releases before versioning", async t => {
+  const f = await versioningFixture(t);
+  const file = join(f.cwd, floorPlan);
+  const source = join(f.cwd, ".changeset/source.md");
+  const base = () => f.workspaceManifests(f.cwd);
+  const target = (floor = "^2.0.0") => writeFileSync(file, JSON.stringify({ [toolsName]: { [runtimeName]: floor } }));
+  const releases = entries => writeFileSync(source,
+    `---\n${Object.entries(entries).map(([name, bump]) => `"${name}": ${bump}`).join("\n")}\n---\n\nFloor fixture.\n`);
+  const reject = async pattern => {
+    const before = base();
+    const pending = readFileSync(source, "utf8");
+    await assert.rejects(f.versionWorkspace(f.cwd, { updateLock: false }), pattern);
+    assert.deepEqual(base(), before);
+    assert.equal(readFileSync(source, "utf8"), pending);
+  };
+  target();
+  releases({ [runtimeName]: "major" });
+  await reject(/explicit release for @fixture\/capability/);
+  releases({ [toolsName]: "patch" });
+  await reject(/explicit release for @fixture\/runtime/);
+  releases({ [runtimeName]: "major", [toolsName]: "patch" });
+  target("^1.0.1");
+  await reject(/first compatible version/);
+
+  target();
+  const app = join(f.cwd, f.entries.find(entry => entry.name === toolsName).directory, "package.json");
+  const original = f.before.get(toolsName);
+  writeFileSync(app, JSON.stringify({ ...original, dependencies: { [runtimeName]: "^1.1.0" } }));
+  await reject(/first compatible version/);
+  writeFileSync(app, JSON.stringify(original));
+  writeFileSync(join(f.cwd, ".changeset/pre.json"), JSON.stringify({ mode: "pre" }));
+  await reject(/requires stable releases/);
+});
+
+test("staged floors fail if the generated consumer version differs from its explicit release", async t => {
+  const f = await versioningFixture(t);
+  const file = join(f.cwd, floorPlan);
+  writeFileSync(file, JSON.stringify({ [toolsName]: { [runtimeName]: "^2.0.0" } }));
+  writeFileSync(join(f.cwd, ".changeset/source.md"), `---
+"${runtimeName}": major
+"${toolsName}": patch
+"${unrelatedName}": major
+---
+
+Coordinated floors.
+`);
+  const configPath = join(f.cwd, ".changeset/config.json");
+  const config = JSON.parse(readFileSync(configPath, "utf8"));
+  config.fixed = [[toolsName, unrelatedName]];
+  writeFileSync(configPath, JSON.stringify(config));
+
+  await f.checkWorkspace(f.cwd);
+  await assert.rejects(f.versionWorkspace(f.cwd, { updateLock: false }), /Migration floor did not land/);
+  const actual = f.workspaceManifests(f.cwd).get(toolsName);
+  assert.equal(actual.version, "6.0.0");
+  assert.deepEqual(actual.dependencies, f.before.get(toolsName).dependencies);
+  assert.equal(existsSync(file), true);
 });
 
 test("prerelease iterations and stable exit do not consume changes twice or bump consumers", async t => {

@@ -10,7 +10,7 @@ import {
 
 import { resolveCodexRequestProfile } from "@oai404iao/pi-codex-runtime/internal/codex-request-profile";
 
-import { registerFastMode, resolveFastModeServiceTier } from "./fast-mode.js";
+import { registerServiceTier, serviceTierStatus } from "./service-tier.js";
 
 import {
 	modelCatalogDiagnostics,
@@ -47,7 +47,6 @@ function statusLines(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
 	const requestProfile = resolveCodexRequestProfile(modelSettings.requestProfile);
 	const modelProfile = modelSettings.modelProfile;
 	const active = new Set(pi.getActiveTools?.() ?? []);
-	const fastModeTier = resolveFastModeServiceTier(modelSettings, model);
 	return [
 		"Codex Minimal Tools",
 		`model: ${modelKey(model)}`,
@@ -65,7 +64,7 @@ function statusLines(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
 		`Responses WebSocket enabled: ${settings.webSocketEnabled}`,
 		`responses transport: ${modelSettings.openaiTransport}`,
 		`Responses WebSocket prewarm: ${modelSettings.openaiWebSocketPrewarm}`,
-		`fast mode: ${modelSettings.fastMode ? modelSettings.fastServiceTier ?? "on (unsupported)" : "off"}${fastModeTier ? ", active" : ""}`,
+		`service tier: ${serviceTierStatus(modelSettings)}`,
 		`compaction: ${modelSettings.compactionMode}`,
 		`request profile: ${requestProfile.responsesMode}/${requestProfile.patchTransport}, summary=${requestProfile.reasoningSummary}, system=${requestProfile.systemPromptPlacement}, hosted=${requestProfile.supportsHostedTools}, parallel=${requestProfile.supportsParallelTools}`,
 		`web search: ${modelSettings.webSearchImplementation ?? "off"}`,
@@ -148,7 +147,7 @@ export default function codexCore(pi: ExtensionAPI): void {
 		registerNativeCompaction(pi, controller);
 	}
 	registerDiagnosticCommand(pi);
-	registerFastMode(pi);
+	registerServiceTier(pi);
 
 
 	pi.on("before_provider_request", (event, ctx) => {

@@ -24,11 +24,11 @@ async function fromArchive(cwd, version) {
     assert.ok(entry.startsWith(`${dir}/`));
     return jiti.import(entry);
   };
-  const [runtime, inline, fast, identity] = await Promise.all([
-    load(""), load("/subagent-inline"), load("/internal/fast-mode-state"), load("/internal/codex-wire-identity"),
+  const [runtime, inline, tier, identity] = await Promise.all([
+    load(""), load("/subagent-inline"), load("/internal/service-tier-state"), load("/internal/codex-wire-identity"),
   ]);
   assert.equal(runtime.CODEX_RUNTIME_VERSION, version);
-  return { runtime, inline, fast, identity };
+  return { runtime, inline, tier, identity };
 }
 
 const a = await fromArchive(cwdA, versionA);
@@ -44,7 +44,7 @@ for (const inlineFirst of [false, true]) {
   child.appendCustomEntry("pi-subagent/lineage", { version: 1, openAIIdentity: true, parentPiSessionId: parent.getSessionId(),
     agentId: "child", parentAgentId: "root", relation: "spawn", agentPath: "/root/child" });
   const appendParent = { appendEntry: (name, data) => parent.appendCustomEntry(name, data) };
-  a.fast.setSessionFastMode(appendParent, parent, true);
+  a.tier.setSessionServiceTier(appendParent, parent, "priority");
   host.appendEntry = (name, data) => child.appendCustomEntry(name, data);
   host.getActiveTools = () => [];
   host.setActiveTools = () => {};
@@ -76,10 +76,12 @@ for (const inlineFirst of [false, true]) {
     const identity = a.identity.codexThreadIdentityFor(childId);
     assert.deepEqual(identity, b.identity.codexThreadIdentityFor(childId));
     assert.equal(identity.parentThreadId, a.identity.codexThreadIdentityFor(parent.getSessionId()).threadId);
-    assert.equal(a.fast.sessionFastMode(childId, false), true);
-    b.fast.setSessionFastMode(appendParent, parent, false);
-    assert.equal(a.fast.sessionFastMode(childId, true), false);
-    for (const customType of [b.inline.CODEX_IDENTITY_CUSTOM_TYPE, b.fast.FAST_MODE_CUSTOM_TYPE]) {
+    assert.equal(a.tier.sessionServiceTier(childId, null), "priority");
+    b.tier.setSessionServiceTier(appendParent, parent, null);
+    assert.equal(a.tier.sessionServiceTier(childId, "priority"), null);
+    a.tier.setSessionServiceTier(appendParent, parent, "flex");
+    assert.equal(b.tier.sessionServiceTier(childId, null), "flex");
+    for (const customType of [b.inline.CODEX_IDENTITY_CUSTOM_TYPE, b.tier.SERVICE_TIER_CUSTOM_TYPE]) {
       assert.equal(child.getEntries().filter(entry => entry.customType === customType).length, 1);
     }
     assert.ok(extensions.every(extension => !extension.tools.size && !extension.commands.size));

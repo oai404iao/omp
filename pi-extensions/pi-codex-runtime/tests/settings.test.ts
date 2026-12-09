@@ -12,6 +12,7 @@ import {
 	updateConfig,
 } from "@oai404iao/pi-codex-runtime/internal/settings";
 import { loadModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
+import { SERVICE_TIERS } from "@oai404iao/pi-codex-runtime/internal/service-tier";
 
 function tempDir(): string {
 	return mkdtempSync(join(tmpdir(), "pi-codex-minimal-tools-"));
@@ -48,6 +49,7 @@ test("config schema exposes only global settings and their defaults", () => {
 	for (const [key, value] of Object.entries(DEFAULT_GLOBAL_SETTINGS)) {
 		assert.deepEqual(schema.properties[key].default, value, `schema default for ${key}`);
 	}
+	assert.deepEqual(schema.properties.service_tier.enum, [null, ...SERVICE_TIERS]);
 	assert.equal(
 		Object.values(schema.properties).some(
 			(value: any) => value?.deprecated === true,
@@ -90,6 +92,18 @@ test("global webSearch accepts a shared mode or the existing boolean switches", 
 	}
 }));
 
+test("global service_tier accepts supported tiers and defaults to null", () => withAgentDir(agentDir => {
+	assert.equal(loadSettings().service_tier, null);
+	for (const tier of [null, "auto", "default", "flex", "priority", "ultrafast"]) {
+		writeConfig(agentDir, { service_tier: tier });
+		assert.equal(loadSettings().service_tier, tier);
+	}
+	for (const invalid of [true, "fast", " Priority "]) {
+		writeConfig(agentDir, { service_tier: invalid });
+		assert.equal(loadSettings().service_tier, null);
+	}
+}));
+
 test("global tool gates intersect legacy settings without changing their precedence", () => withAgentDir(agentDir => {
 	writeConfig(agentDir, { applyPatch: false, webSearch: false, applyPatchEnabled: true, webSearchEnabled: true });
 	const resolved = loadModelSettings({ provider: "openai", id: "gpt-5.5", api: "openai-responses" });
@@ -121,7 +135,7 @@ test("loadSettings reads package config and nested request profile", () => {
 			apiKeyMode: true,
 			openaiTransport: "websocket-cached",
 			openaiWebSocketPrewarm: false,
-			fastMode: true,
+			service_tier: "priority",
 			imageOutputDir: "custom-images",
 			imageModel: "gpt-image-1",
 			webSearchEnabled: true,
@@ -146,7 +160,7 @@ test("loadSettings reads package config and nested request profile", () => {
 		assert.equal(settings.apiKeyMode, true);
 		assert.equal(settings.openaiTransport, "websocket-cached");
 		assert.equal(settings.openaiWebSocketPrewarm, false);
-		assert.equal(settings.fastMode, true);
+		assert.equal(settings.service_tier, "priority");
 		assert.equal(settings.imageOutputDir, "custom-images");
 		assert.equal(settings.imageModel, "gpt-image-1");
 		assert.equal(settings.webSearchEnabled, true);
@@ -174,27 +188,27 @@ test("removed execution paths require migration without unloading checkpoint pro
 	assert.match(loadModelSettings({ provider: "openai", id: "gpt-5.5" }).requestBlockedReason ?? "", /responses-compact was removed/);
 }));
 
-test("updateConfig preserves existing keys and writes persistent Fast mode settings", () => {
+test("updateConfig preserves existing keys and writes the service tier default", () => {
 	withAgentDir((agentDir) => {
 		writeConfig(agentDir, {
 			$schema: "/tmp/config.schema.json",
 			webSearchEnabled: true,
 		});
 		updateConfig({
-			fastMode: true,
+			service_tier: "flex",
 		});
 		const raw = JSON.parse(readFileSync(configPath(), "utf8"));
 		assert.equal(raw.$schema, "/tmp/config.schema.json");
 		assert.equal(raw.webSearchEnabled, true);
-		assert.equal(raw.fastMode, true);
-		assert.equal(loadSettings().fastMode, true);
+		assert.equal(raw.service_tier, "flex");
+		assert.equal(loadSettings().service_tier, "flex");
 	});
 });
 
 test("updateConfig refuses to overwrite malformed config", () => {
 	withAgentDir((agentDir) => {
 		writeConfig(agentDir, "{");
-		assert.throws(() => updateConfig({ fastMode: true }), /Cannot update malformed config/);
+		assert.throws(() => updateConfig({ service_tier: "priority" }), /Cannot update malformed config/);
 		assert.equal(readFileSync(configPath(), "utf8"), "{");
 	});
 });

@@ -15,7 +15,7 @@ for (const id of ["gpt-6-sol", "gpt-6-luna"]) {
 		assert.equal(settings.compactionMode, "responses");
 		assert.equal(settings.openaiTransport, "auto");
 		assert.equal(settings.openaiWebSocketPrewarm, true);
-		assert.equal(settings.modelProfile?.effective.fast, false);
+		assert.deepEqual(settings.serviceTierCostMultipliers, {});
 		const tools = ["apply_patch", "web_search", "image_generation"].map((name) => ({
 			name, description: name, parameters: { type: "object", properties: { input: { type: "string" } } },
 		}));

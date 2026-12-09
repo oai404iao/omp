@@ -2,7 +2,6 @@ import { appendAssistantMessageDiagnostic, createAssistantMessageDiagnostic, cre
 import { hasCodexRequestAuth, resolveCodexRequestAccountId } from "@oai404iao/pi-codex-runtime/internal/codex-http";
 import { resolveCodexRequestProfile } from "@oai404iao/pi-codex-runtime/internal/codex-request-profile";
 import { captureCodexTurnState, resolveCodexRequestIdentity } from "@oai404iao/pi-codex-runtime/internal/codex-wire-identity";
-import { applyFastModeServiceTier } from "../../fast-mode.js";
 import { loadModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
 import { rewriteNativeOpenAiTools, type NativeToolRewriteOptions } from "../../provider-native-tools.js";
 import { collectHistoricalCitationSources, collectWebSearchCitationSources } from "@oai404iao/pi-codex-runtime/internal/providers/responses/citations";
@@ -23,7 +22,7 @@ import { isProviderNonTransportError, isRetryableWebSocketError, isWebSocketConn
 import { fetchWithResponseHeaderTimeout, parseSSE, responseHeaderTimeoutMsFromOptions } from "./sse.js";
 import { type ResponsesBody, type WebSocketRequestMetadata } from "@oai404iao/pi-codex-runtime/internal/providers/openai-codex/types";
 import { resolveResponsesUrl, resolveResponsesWebSocketUrl } from "./urls.js";
-import { finalizeUsage, withRequestServiceTier } from "./usage.js";
+import { finalizeUsage } from "./usage.js";
 import { websocketHttpFallbackSessions } from "./websocket-session.js";
 import { processWebSocketStream } from "./websocket-stream.js";
 import { prepareSseBody } from "./request-compression.js";
@@ -87,18 +86,13 @@ export function createCodexStream<TApi extends Api>(
 				options?.metadata as Record<string, unknown> | undefined,
 				"turn",
 			);
-			let body = applyFastModeServiceTier(
-				buildRequestBody(model, context, requestProfile, {
-					...options, reasoning: requestThinkingLevel(model, options?.reasoning),
-					...requestBodyToolOptions(settings),
-					requestIdentity,
-					ownsNativeTool: deps.ownsNativeTool,
-					toolProtocols,
-				}),
-				settings,
-				model,
-				(options as { serviceTier?: string } | undefined)?.serviceTier,
-			);
+			let body = buildRequestBody(model, context, requestProfile, {
+				...options, reasoning: requestThinkingLevel(model, options?.reasoning),
+				...requestBodyToolOptions(settings),
+				requestIdentity,
+				ownsNativeTool: deps.ownsNativeTool,
+				toolProtocols,
+			});
 			body = rewriteNativeOpenAiTools(body, {
 				...requestBodyToolOptions(settings),
 				ownsNativeTool: deps.ownsNativeTool,
@@ -112,7 +106,6 @@ export function createCodexStream<TApi extends Api>(
 				...requestIdentity, model: typeof body.model === "string" && body.model.trim() ? body.model : model.id,
 				reasoningEffort: configurationUpdateEffort(body) ?? body.reasoning?.effort,
 			};
-			options = withRequestServiceTier(options, body.service_tier);
 			assertOpaqueReplayAllowed(body, settings);
 			sentBody = body;
 			const grammarToolInputProperties = requestGrammarProperties(body, context.tools, toolProtocols);
@@ -365,6 +358,7 @@ export function createCodexStream<TApi extends Api>(
 				stream,
 				model,
 				options,
+				body.service_tier,
 				settings.codexRequestExtensions ? options?.sessionId : undefined,
 				deps,
 				requestCwd,

@@ -19,30 +19,39 @@ export function workspaceManifests(cwd = root) {
   ]));
 }
 
-// The old broker requires identical runtimes. Only the coordinated stable
-// version PR can introduce ranges: none may include the old strict artifacts.
+// Apply explicit floor changes in the same stable release as both packages.
 function migrationEdits(cwd, manifests, changesets) {
   const path = join(cwd, migrationFile);
   if (!existsSync(path)) return [];
   if (existsSync(join(cwd, ".changeset/pre.json"))) throw new Error("Codex range migration requires stable releases");
   const plan = JSON.parse(readFileSync(path, "utf8"));
-  const explicit = changesets.flatMap(c => c.releases).filter(r => r.type !== "none");
+  const explicit = changesets.flatMap(c => c.releases);
+  const highestBump = name => ["major", "minor", "patch"].find(type =>
+    explicit.some(release => release.name === name && release.type === type));
   const edits = [];
   for (const [consumer, dependencies] of Object.entries(plan)) {
     for (const [dep, range] of Object.entries(dependencies)) {
       const version = manifests.get(dep)?.version;
-      const fields = dependencyFields.filter(field => Object.hasOwn(manifests.get(consumer)?.[field] ?? {}, dep));
-      if (fields.length !== 1 || !version || manifests.get(consumer)[fields[0]][dep] !== version
-        || semver.prerelease(version) || range !== `^${semver.inc(version, "patch")}`) {
-        throw new Error(`Invalid migration edge or first compatible version: ${consumer} -> ${dep} ${range}`);
+      const manifest = manifests.get(consumer);
+      const fields = dependencyFields.filter(field => Object.hasOwn(manifest?.[field] ?? {}, dep));
+      const [field] = fields;
+      const previous = manifest?.[field]?.[dep];
+      const replacesRange = isWorkspaceRange(previous);
+      const invalidFloor = `Invalid migration edge or first compatible version: ${consumer} -> ${dep} ${range}`;
+      if (fields.length !== 1 || !satisfiesWorkspaceDependency(version, previous) || semver.prerelease(version)
+        || !isWorkspaceRange(range) || (replacesRange && semver.prerelease(manifest.version))) {
+        throw new Error(invalidFloor);
       }
-      for (const name of [consumer, dep]) {
-        const bumps = explicit.filter(r => r.name === name);
-        if (!bumps.length || bumps.some(r => r.type !== "patch")) {
-          throw new Error(`Codex range migration requires an explicit patch release for ${name}`);
+      const consumerBump = highestBump(consumer);
+      const depBump = highestBump(dep);
+      for (const [name, bump] of [[consumer, consumerBump], [dep, depBump]]) {
+        if (!bump || (!replacesRange && bump !== "patch")) {
+          const required = replacesRange ? "release" : "patch release";
+          throw new Error(`Codex range migration requires an explicit ${required} for ${name}`);
         }
       }
-      edits.push({ consumer, dep, field: fields[0], range });
+      if (range !== `^${semver.inc(version, depBump)}`) throw new Error(invalidFloor);
+      edits.push({ consumer, dep, field, range, consumerVersion: semver.inc(manifest.version, consumerBump) });
     }
   }
   if (!edits.length) throw new Error("Empty Codex range migration");
@@ -189,8 +198,8 @@ export async function versionWorkspace(cwd = root, {
   run(cwd, join(cwd, "node_modules/.bin/changeset"), ["version"]);
   const after = workspaceManifests(cwd);
   if (bootstrap) restoreBootstrapVersion(cwd, before, after, bootstrap);
-  for (const { consumer, dep, field, range } of edits) {
-    if (range !== `^${after.get(dep).version}` || before.get(consumer).version === after.get(consumer).version) {
+  for (const { consumer, dep, field, range, consumerVersion } of edits) {
+    if (range !== `^${after.get(dep).version}` || after.get(consumer).version !== consumerVersion) {
       throw new Error(`Migration floor did not land in this version PR: ${consumer} -> ${dep} ${range}`);
     }
     after.get(consumer)[field][dep] = range;

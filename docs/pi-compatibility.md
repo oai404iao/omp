@@ -128,11 +128,11 @@ OpenAI ChatGPT OAuth 和 API key 均遵循 Pi 原生认证/解析地址。
 Pi 提供 OpenAI GPT-6 描述符，OMP 不接管宿主模型目录。目录快照及其完整性记录见
 [runtime 来源映射](../pi-extensions/pi-codex-runtime/reference/source-map.md)；历史快照不定义当前支持的 Pi 版本。
 `openai/gpt-6.1-sol` 显式继承 `gpt-5.6-sol`：Lite、auto WS/SSE、prewarm、standalone web/image、
-custom patch、native Responses compaction、Fast（priority、2x 成本乘数）可用性。
-这是兼容策略，不证明端点权限或 Fast 价格。
+custom patch 和原生 Responses 压缩。`priority` 的 Pi 费用倍率为 2。
+实际档位权限和费用由服务端决定。
 
 `openai/gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` 使用 Standard SSE 与 local custom patch，
-默认不开搜索、图像生成、native 压缩、预热和 Fast。Standard reasoning clamps 委托 Pi，
+默认不开搜索、图像生成、native 压缩和预热。Standard reasoning clamps 委托 Pi，
 不替换 descriptors、limits 或 prices。
 GPT-6.2 是 [runtime 的精确匹配策略](../pi-extensions/pi-codex-runtime/README.md#内置兼容性默认值)，不替 Pi 注册模型。未知 ID 保持 native；旧 `openai-codex` profiles 冻结。
 
@@ -146,7 +146,7 @@ Subagent `openAIIdentity` 覆盖 virtual selection，在物理 routing 前准备
 
 SessionManager 是 canonical 来源，包括 append-only context edits。
 此前核验的 `openai-codex/gpt-6-sol` / `gpt-6-luna` Lite profiles 保持不变；Pi 提供模型，扩展不注册它们。
-不从模型家族推断 Fast 倍数或公共 API cache TTL，发布资格也不因兼容性工作改变。
+不从模型家族推断服务档位费用倍率或公共 API cache TTL，发布资格也不因兼容性工作改变。
 
 Provider boundary 将 Pi system sections 与 tool deltas 回放为 Standard/Lite encoder 需要的完整 prompt/loadout。
 已注册 shim 的 native fallback 也接收 checkpoint projection；这不实现原地 delta transport，

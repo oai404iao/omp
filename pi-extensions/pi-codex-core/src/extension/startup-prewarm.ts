@@ -3,7 +3,6 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { hasCodexRequestAuth, resolveCodexRequestAccountId, withResolvedAuthBaseUrl } from "@oai404iao/pi-codex-runtime/internal/codex-http";
 import { resolveCodexRequestProfile } from "@oai404iao/pi-codex-runtime/internal/codex-request-profile";
 import { resolveCodexRequestIdentity } from "@oai404iao/pi-codex-runtime/internal/codex-wire-identity";
-import { applyFastModeServiceTier } from "../fast-mode.js";
 import { loadModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
 import { rewriteNativeOpenAiTools } from "../provider-native-tools.js";
 import { webSocketCacheKey, webSocketFallbackKey } from "../providers/openai-codex/cache-key.js";
@@ -118,24 +117,20 @@ export function createStartupPrewarmLifecycle(pi: ExtensionAPI, ownsNativeTool?:
 		// Match Codex startup prewarm: snapshot only stable request context.
 		// Conversation history and the first user message are sent by the first
 		// real request as an incremental continuation from this response.
-		let body = applyFastModeServiceTier(
-			buildRequestBody(model, {
-				systemPrompt: snapshot.systemPrompt,
-				messages: [],
-				tools: snapshot.tools,
-			}, profile, {
-				...requestBodyToolOptions(settings),
-				requestIdentity,
-				ownsNativeTool,
-				toolProtocols: getToolProtocols?.(snapshot.tools),
-				apiKey: auth.apiKey,
-				headers: auth.headers,
-				sessionId,
-				reasoning: snapshot.reasoning ?? (model.reasoning ? "medium" : undefined),
-			}),
-			settings,
-			model,
-		);
+		let body = buildRequestBody(model, {
+			systemPrompt: snapshot.systemPrompt,
+			messages: [],
+			tools: snapshot.tools,
+		}, profile, {
+			...requestBodyToolOptions(settings),
+			requestIdentity,
+			ownsNativeTool,
+			toolProtocols: getToolProtocols?.(snapshot.tools),
+			apiKey: auth.apiKey,
+			headers: auth.headers,
+			sessionId,
+			reasoning: snapshot.reasoning ?? (model.reasoning ? "medium" : undefined),
+		});
 		body = rewriteNativeOpenAiTools(body, {
 			...requestBodyToolOptions(settings),
 			ownsNativeTool,

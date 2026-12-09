@@ -330,23 +330,47 @@ test("native web_search keeps Codex's default include and preserves explicit cal
 	}
 });
 
-test("Fast mode adds service_tier while explicit request payload overrides remain authoritative", async () => {
-	writeSettings({ fastMode: true });
+test("Configured service_tier is sent while explicit request payload overrides remain authoritative", async () => {
+	writeSettings({ service_tier: "priority" });
+	writeModels({ version: 1, models: [{
+		id: "openai-codex/gpt-5.5", serviceTierCostMultipliers: { priority: 2.5, ultrafast: 3 },
+	}] });
+	const model = { cost: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0 } };
 	let requestBody: any;
 	globalThis.fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
 		requestBody = JSON.parse(String(init?.body));
-		return successSseResponse();
+		return new Response(`data: ${JSON.stringify({
+			type: "response.completed",
+			response: {
+				id: "resp_ok", status: "completed", output: [],
+				usage: { input_tokens: 1_000_000, output_tokens: 0, total_tokens: 1_000_000 },
+			},
+		})}\n\n`);
 	}) as typeof fetch;
 
-	let result = await runCodexProvider();
+	let result = await runCodexProvider({}, model);
 	assert.equal(result.stopReason, "stop");
 	assert.equal(requestBody.service_tier, "priority");
+	assert.equal(result.usage.cost.total, 2.5);
 
 	result = await runCodexProvider({
-		onPayload: async (payload: any) => ({ ...payload, service_tier: "flex" }),
-	});
+		onPayload: async (payload: any) => ({ ...payload, service_tier: "ultrafast" }),
+	}, model);
 	assert.equal(result.stopReason, "stop");
-	assert.equal(requestBody.service_tier, "flex");
+	assert.equal(requestBody.service_tier, "ultrafast");
+	assert.equal(result.usage.cost.total, 3);
+
+	result = await runCodexProvider({
+		serviceTier: "flex",
+		onPayload: async (payload: any) => {
+			assert.equal(payload.service_tier, "flex");
+			const { service_tier, ...rest } = payload;
+			return rest;
+		},
+	}, model);
+	assert.equal(result.stopReason, "stop");
+	assert.equal("service_tier" in requestBody, false);
+	assert.equal(result.usage.cost.total, 1);
 });
 
 test("request profile disables parallel calls while apply_patch stays a function tool", async () => {
@@ -1135,7 +1159,7 @@ test("native compaction supports Responses compaction only", async () => {
 		autoEnable: true,
 		nativeProviderTools: true,
 		openaiTransport: "sse",
-		fastMode: true,
+		service_tier: "priority",
 		compactionMode: "responses",
 		requestProfile: {},
 		apiKeyMode: false,
