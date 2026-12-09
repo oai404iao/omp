@@ -3,7 +3,7 @@ import { processResponsesStream } from "@oai404iao/pi-codex-runtime/internal/pro
 import type { CitationSource, WebSearchCitationSource } from "@oai404iao/pi-codex-runtime/internal/providers/responses/types";
 import { mapCodexEvents } from "./events.js";
 import type { ProviderStreamEffects } from "@oai404iao/pi-codex-runtime/internal/providers/openai-codex/stream-effects";
-import type { ServiceTier, StreamEventShape } from "@oai404iao/pi-codex-runtime/internal/providers/openai-codex/types";
+import type { StreamEventShape } from "@oai404iao/pi-codex-runtime/internal/providers/openai-codex/types";
 import { applyServiceTierPricing, resolveCodexServiceTier } from "./usage.js";
 
 export async function processCapturedResponsesStream<TApi extends Api>(
@@ -12,6 +12,7 @@ export async function processCapturedResponsesStream<TApi extends Api>(
 	stream: AssistantMessageEventStream,
 	model: Model<TApi>,
 	options: SimpleStreamOptions | undefined,
+	requestServiceTier: string | undefined,
 	sessionKey: string | undefined,
 	effects: ProviderStreamEffects,
 	cwd: string,
@@ -44,7 +45,7 @@ export async function processCapturedResponsesStream<TApi extends Api>(
 	};
 	await processResponsesStream(captureContinuation() as AsyncIterable<never>, output, stream, model, {
 		grammarToolInputProperties,
-		serviceTier: (options as { serviceTier?: ServiceTier } | undefined)?.serviceTier,
+		serviceTier: requestServiceTier,
 		resolveServiceTier: resolveCodexServiceTier,
 		applyServiceTierPricing: (usage, serviceTier) =>
 			applyServiceTierPricing(usage, serviceTier, model as Model<Api>, cwd),

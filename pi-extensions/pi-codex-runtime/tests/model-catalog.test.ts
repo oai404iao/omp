@@ -184,7 +184,7 @@ test("bundled profiles expose independent Standard and Lite Codex capabilities",
 	});
 	assert.equal(standard.effective.tools.imageGeneration, "standalone");
 	assert.equal(standard.effective.compaction, "responses");
-	assert.equal(standard.effective.fast && standard.effective.fast.serviceTier, "priority");
+	assert.deepEqual(standard.effective.serviceTierCostMultipliers, { priority: 2.5 });
 
 	const lite = resolveModelProfile(
 		{ provider: "openai-codex", id: "gpt-5.6-sol" },
@@ -222,7 +222,7 @@ test("bundled profiles expose independent Standard and Lite Codex capabilities",
 	assert.equal(astra.webSearchImplementation, "standalone");
 	assert.equal(astra.imageGenerationImplementation, "standalone");
 	assert.equal(astra.compactionMode, "responses");
-	assert.equal(astra.fastServiceTier, "priority");
+	assert.deepEqual(astra.serviceTierCostMultipliers, { priority: 2 });
 	assert.equal(
 		resolveModelProfile(
 			{ provider: "openai", id: "gpt-6-astra" },
@@ -305,7 +305,7 @@ test("user entries deep-override bundled profiles by exact provider/model id", (
 			tools: {
 				webSearch: false,
 			},
-			fast: false,
+			serviceTierCostMultipliers: {},
 		}],
 	});
 
@@ -321,7 +321,40 @@ test("user entries deep-override bundled profiles by exact provider/model id", (
 	assert.equal(profile.effective.responses.websocketPrewarm, false);
 	assert.equal(profile.effective.tools.applyPatch, "custom");
 	assert.equal(profile.effective.tools.webSearch, false);
-	assert.equal(profile.effective.fast, false);
+	assert.deepEqual(profile.effective.serviceTierCostMultipliers, {});
+}));
+
+test("catalog tier pricing inherits when omitted and replaces the entire map when set", () => withAgentDir(agentDir => {
+	writeModels(agentDir, { version: 1, models: [
+		{ id: "openai/gpt-5.5", serviceTierCostMultipliers: { flex: 0.4 } },
+		{ id: "custom/inherit", extends: "openai/gpt-5.5" },
+		{ id: "custom/replace", extends: "openai/gpt-5.5", serviceTierCostMultipliers: { ultrafast: 3 } },
+		{ id: "custom/clear", extends: "openai/gpt-5.5", serviceTierCostMultipliers: {} },
+	] });
+	for (const [provider, id, expected] of [
+		["openai", "gpt-5.5", { flex: 0.4 }],
+		["custom", "inherit", { flex: 0.4 }],
+		["custom", "replace", { ultrafast: 3 }],
+		["custom", "clear", {}],
+	] as const) {
+		const settings = loadModelSettings({ provider, id, api: "openai-responses" });
+		assert.equal(settings.providerShimActive, true);
+		assert.deepEqual(settings.serviceTierCostMultipliers, expected);
+	}
+}));
+
+test("catalog diagnoses invalid tier pricing and keeps valid named multipliers", () => withAgentDir(agentDir => {
+	writeModels(agentDir, { version: 1, models: [{
+		id: "openai/gpt-5.5",
+		serviceTierCostMultipliers: { flex: 0.5, turbo: 3, default: 0, auto: -2, priority: "2" },
+	}] });
+	const settings = loadModelSettings({ provider: "openai", id: "gpt-5.5" });
+	assert.deepEqual(settings.serviceTierCostMultipliers, { flex: 0.5 });
+	const diagnostics = modelCatalogDiagnostics().join("\n");
+	assert.match(diagnostics, /unknown tier turbo/);
+	for (const tier of ["default", "auto", "priority"]) {
+		assert.match(diagnostics, new RegExp(`serviceTierCostMultipliers\\.${tier} must be a positive finite number`));
+	}
 }));
 
 test("users can add an exact custom model profile with extends", () => withAgentDir((agentDir) => {
@@ -372,7 +405,7 @@ test("provider-shim features require an OpenAI Responses API binding", () => wit
 	assert.equal(settings.webSearchImplementation, undefined);
 	assert.equal(settings.imageGenerationImplementation, "standalone");
 	assert.equal(settings.compactionMode, "pi");
-	assert.equal(settings.fastServiceTier, undefined);
+	assert.deepEqual(settings.serviceTierCostMultipliers, {});
 }));
 
 test("global package disable keeps the model profile visible but disables derived behavior", () => withAgentDir(() => {
@@ -387,7 +420,7 @@ test("global package disable keeps the model profile visible but disables derive
 	assert.equal(settings.imageGenerationImplementation, undefined);
 	assert.equal(settings.compactionMode, "pi");
 	assert.equal(settings.applyPatchEnabled, false);
-	assert.equal(settings.fastServiceTier, undefined);
+	assert.deepEqual(settings.serviceTierCostMultipliers, {});
 }));
 
 test("global tool enables and legacy compatibility settings cannot reactivate disabled model profiles", () => withAgentDir(agentDir => {
@@ -436,9 +469,9 @@ test("profiles without the provider shim retain standalone and function tools bu
 	});
 	assert.equal(profile.effective.tools.imageGeneration, "standalone");
 	assert.equal(profile.effective.compaction, "pi");
-	assert.equal(profile.effective.fast, false);
+	assert.deepEqual(profile.effective.serviceTierCostMultipliers, {});
 	assert.ok(profile.diagnostics.some((line) => line.includes("native compaction requires responses.providerShim")));
-	assert.ok(profile.diagnostics.some((line) => line.includes("Fast service tiers require responses.providerShim")));
+	assert.ok(profile.diagnostics.some((line) => line.includes("serviceTierCostMultipliers require responses.providerShim")));
 	const resolved = loadModelSettings(
 		{ provider: "custom", id: "no-shim", api: "openai-completions", baseUrl: "https://fixture.invalid/v1" },
 		undefined, { ...DEFAULT_SETTINGS, endpoint_config: [

@@ -88,11 +88,11 @@ test("Standard and Lite use developer prefixes and model-supported defaults with
 			assert.deepEqual(body.tools, responsesMode === "standard" ? [] : undefined);
 		}
 		const unsupported = buildRequestBody({ ...model, id: "unknown-fixture" }, { messages: [] },
-			resolveCodexRequestProfile(), { serviceTier: "priority" } as any);
+			resolveCodexRequestProfile(), { serviceTier: "priority" });
 		assert.equal(unsupported.text, undefined);
 		assert.equal(unsupported.service_tier, undefined);
-		for (const [tier, expected] of [["default", undefined], ["auto", undefined], ["flex", "flex"], ["unsupported", undefined]]) {
-			const body = buildRequestBody(model, { messages: [] }, resolveCodexRequestProfile(), { serviceTier: tier } as any);
+		for (const [tier, expected] of [["default", "default"], ["auto", "auto"], ["flex", "flex"], ["priority", "priority"], ["ultrafast", "ultrafast"], ["unsupported", undefined]]) {
+			const body = buildRequestBody(model, { messages: [] }, resolveCodexRequestProfile(), { serviceTier: tier });
 			assert.equal(body.service_tier, expected);
 		}
 	});

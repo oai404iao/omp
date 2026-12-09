@@ -20,7 +20,7 @@ pnpm add @oai404iao/pi-codex-runtime@next
 
 ### SDK 子会话身份
 
-公开的 `./subagent-inline` 入口给 SDK 创建的子会话安装身份生命周期和 Fast 继承，不安装 Responses 引擎、工具、命令或渲染器：
+公开的 `./subagent-inline` 入口给 SDK 创建的子会话安装身份生命周期和服务档位继承，不安装 Responses 引擎、工具、命令或渲染器：
 
 ```typescript
 import { createCodexSubagentInlineExtension } from
@@ -33,7 +33,7 @@ const childIdentity = createCodexSubagentInlineExtension({
 
 把 `childIdentity` 加到 Pi `DefaultResourceLoader` 的 `extensionFactories`。`parentSession` 是宿主已经创建的父会话；加载、绑定和释放会话的完整用法见 [Pi SDK](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/sdk.md)。
 
-`openAIIdentity:false` 关闭这个内联扩展的 Codex 身份集成，但不关闭 Fast 继承。子代理在下一次请求时跟随主代理当前的 Fast 选择，包括 followup；已经发出的请求不变。
+`openAIIdentity:false` 关闭这个内联扩展的 Codex 身份集成，但不关闭服务档位继承。子代理在下一次请求时跟随主代理当前的服务档位，包括 followup；已经发出的请求不变。
 
 ## 配置放在哪里
 
@@ -51,7 +51,7 @@ const childIdentity = createCodexSubagentInlineExtension({
 | 文件 | 职责 |
 | --- | --- |
 | Pi 自己的 `<agentDir>/models.json` | provider、实际模型、API、base URL、认证、headers、输入模态、上下文限制和价格 |
-| 本插件的 `extensions/pi-codex-minimal-tools/models.json` | 精确模型 ID 的 Responses 格式、传输、工具、压缩和 Fast 行为 |
+| 本插件的 `extensions/pi-codex-minimal-tools/models.json` | 精确模型 ID 的 Responses 格式、传输、工具、压缩和服务档位费用倍率 |
 | 本插件的 `config.json` | 全局偏好、能力总开关和端点能力声明 |
 
 runtime 独占规范 [config.schema.json](config.schema.json)、[models.schema.json](models.schema.json) 和默认目录。编辑后执行 Pi `/reload`；加载 core 时可用 `/codex-minimal-tools:doctor` 查看实际路径和诊断。
@@ -69,7 +69,7 @@ runtime 独占规范 [config.schema.json](config.schema.json)、[models.schema.j
   "glyphStyle": "unicode",
   "autoEnable": true,
   "webSocketEnabled": true,
-  "fastMode": false,
+  "service_tier": null,
   "applyPatch": true,
   "webSearch": { "mode": "live" },
   "imageGeneration": true,
@@ -83,11 +83,11 @@ runtime 独占规范 [config.schema.json](config.schema.json)、[models.schema.j
 
 | 字段 | 默认值 | 作用 |
 | --- | --- | --- |
-| `enabled` | `true` | 关闭时不启用插件引擎和能力；core 的诊断/Fast 命令仍可用于查看状态 |
+| `enabled` | `true` | 关闭时不启用插件引擎和能力；core 的诊断和 `/service_tier` 命令仍可用于查看状态 |
 | `glyphStyle` | `"unicode"` | UI 字形，可选 `"ascii"` |
 | `autoEnable` | `true` | 在支持的模型上自动激活包工具；不覆盖 Pi 明确禁用的工具 |
 | `webSocketEnabled` | `true` | `false` 强制 SSE 并关闭所有模型的 WebSocket 预热，不改写目录配置 |
-| `fastMode` | `false` | 新会话默认值；`/fast` 只保存当前会话选择，不写回本文件 |
+| `service_tier` | `null` | 新会话的 Responses 服务档位。可选 `auto`、`default`、`flex`、`priority`、`ultrafast`，留空时省略请求字段 |
 | `applyPatch` | `true` | 补丁总开关；关闭注册和补丁专用行为，不改变其他能力 |
 | `webSearch` | `{ "mode": "live" }` | Hosted 和 standalone 共用默认搜索模式，可设 `"cached"`、`"indexed"`、`"live"`。`false` 关闭两者，`true` 使用默认值 |
 | `imageGeneration` | `true` | 控制生图工具、`/image-gen`、专用显示和网络执行；不关闭图片输入或历史回放 |
@@ -182,7 +182,7 @@ ID 按精确、大小写不敏感的 `provider/model` 匹配，绝不按名称�
 | `tools.webSearch` | `false` 或搜索配置对象，见下表 |
 | `tools.imageGeneration` | `false` 或 `"standalone"`，不支持 hosted |
 | `compaction` | `"pi"` 文本摘要或 `"responses"` 原生压缩 |
-| `fast` | `false` 或 `{ "serviceTier": "priority", "costMultiplier": 2 }`；tier 为非空字符串，可选倍率必须为正数 |
+| `serviceTierCostMultipliers` | 按档位配置 Pi 报告费用的倍率，例如 `{ "priority": 2 }`。倍率必须为正数。省略时继承，`{}` 清空继承的倍率 |
 
 搜索对象必须有 `implementation`，其他字段可省略：
 
@@ -202,12 +202,12 @@ ID 按精确、大小写不敏感的 `provider/model` 匹配，绝不按名称�
 
 | 精确 profile | 当前默认行为 |
 | --- | --- |
-| `openai/gpt-6.1-sol` | 显式继承 `openai/gpt-5.6-sol`：Lite、auto WS/SSE、预热、standalone web/image、custom patch、原生压缩，Fast 可用（priority、2x 配置倍率） |
-| `openai/gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` | 独立 Standard SSE profile、custom patch；远程搜索/生图、原生压缩、预热和 Fast 默认关闭 |
+| `openai/gpt-6.1-sol` | 显式继承 `openai/gpt-5.6-sol`：Lite、auto WS/SSE、预热、standalone web/image、custom patch、原生压缩，`priority` 费用倍率为 2 |
+| `openai/gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` | 独立 Standard SSE profile、custom patch；远程搜索/生图、原生压缩和预热默认关闭 |
 | `openai/gpt-6.2-astra`、`openai/gpt-6.2-sol` | 两者都继承 `openai/gpt-6-astra` 的 Standard SSE 策略 |
 | `openai-codex/...` | 冻结的旧 provider 兼容条目，与现代 `openai` 分开；每会话一次迁移警告 |
 
-这些是兼容策略，**不是账号权限、端点可用性或 Fast 实际价格的保证**。Pi 提供真实模型描述、限制与价格。锁定的 Pi 1.5.2 未内置这两个 GPT-6.2 描述符；只有 Pi 的模型目录或模型配置提供同名 `openai` 模型时，扩展 profile 才能生效。Pi 1.5.2 的目录证据见随包的 `provenance/pi-openai-152-gpt6.json`。
+这些是兼容策略，**不是账号权限、端点可用性或实际档位价格的保证**。Pi 提供真实模型描述、限制与价格。锁定的 Pi 1.5.2 未内置这两个 GPT-6.2 描述符；只有 Pi 的模型目录或模型配置提供同名 `openai` 模型时，扩展 profile 才能生效。Pi 1.5.2 的目录证据见随包的 `provenance/pi-openai-152-gpt6.json`。
 
 ## 从旧配置迁移
 

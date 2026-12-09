@@ -14,7 +14,7 @@
 | 包 | 拥有什么 | 工作区依赖 |
 | --- | --- | --- |
 | `pi-codex-runtime` | 配置/catalog、认证辅助与 headers、身份、回放契约、broker | 无；库，不声明 `pi.extensions` |
-| `pi-codex-core` | 唯一 Responses 引擎，Standard/Lite、SSE/WS、预热、原生压缩、诊断与 Fast 命令 | runtime |
+| `pi-codex-core` | 唯一 Responses 引擎，Standard/Lite、SSE/WS、预热、原生压缩、诊断与 `/service_tier` 命令 | runtime |
 | `pi-codex-tools` | 分开的 patch、web-search、standalone imagegen 模块，含 grammar、执行与展示 | runtime |
 | `pi-codex-web-search` | 只加载搜索的兼容入口 | tools |
 | `pi-codex-imagegen` | 只加载图像生成的兼容入口 | tools |
@@ -64,11 +64,11 @@ Patch 通过 Pi `prepareLoadout` 隐藏选中的原生修改工具声明，不�
 
 | Provider / 模型 | 当前策略 |
 | --- | --- |
-| `openai/gpt-6.1-sol` | 显式继承 `openai/gpt-5.6-sol`：Lite、auto WS/SSE、预热、standalone 搜索/图像、custom patch、native Responses 压缩与 Fast 可用性（priority、2x 成本乘数） |
-| `openai/gpt-6-astra`、`openai/gpt-6-sol`、`openai/gpt-6-luna` | Pi Standard Responses 描述符；默认 SSE、local custom patch；远程工具、native 压缩、预热与 Fast 默认关闭 |
+| `openai/gpt-6.1-sol` | 显式继承 `openai/gpt-5.6-sol`：Lite、auto WS/SSE、预热、standalone 搜索/图像、custom patch、native Responses 压缩，`priority` 费用倍率为 2 |
+| `openai/gpt-6-astra`、`openai/gpt-6-sol`、`openai/gpt-6-luna` | Pi Standard Responses 描述符；默认 SSE、local custom patch；远程工具、native 压缩和预热默认关闭 |
 | `openai-codex/gpt-6-astra`、`openai-codex/gpt-6-sol`、`openai-codex/gpt-6-luna` | 保留精确匹配的旧 Lite profiles；provider 已冻结，不按家族名扩展支持 |
 
-上述继承和 Fast 倍数是兼容策略，不是实际账号权限或价格核验。Pi 拥有模型描述、认证和解析地址。
+上述继承和服务档位费用倍率是兼容策略，不是实际账号权限或价格核验。Pi 拥有模型描述、认证和解析地址。
 不同 provider 的相近模型名不互相继承，没有 `openai-codex/gpt-6.1-sol` 自动映射。
 GPT-6.2 及其他内置条目见 [runtime 默认 profiles](../pi-extensions/pi-codex-runtime/README.md#内置兼容性默认值)。
 

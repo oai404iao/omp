@@ -13,6 +13,7 @@ import { clampReasoningEffort, requestEffortBaseline, supportsEffortUpdates } fr
 import { type ResponsesBody, type NativeToolOwnership } from "@oai404iao/pi-codex-runtime/internal/providers/openai-codex/types";
 import { loadModelSettings, type ResolvedCodexModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
 import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-ai";
+import { isServiceTier } from "@oai404iao/pi-codex-runtime/internal/service-tier";
 import { requestPrefix } from "./request-prefix.js";
 
 // Sampling overrides must not change the reviewed request envelope or enable
@@ -59,6 +60,7 @@ export function buildRequestBody<TApi extends Api>(
 	profile: CodexRequestProfile,
 	options?: Omit<SimpleStreamOptions, "reasoning"> & {
 		reasoning?: ModelThinkingLevel;
+		serviceTier?: unknown;
 		ownsNativeTool?: NativeToolOwnership;
 		imageGeneration?: false | "standalone";
 		modelSettings?: ResolvedCodexModelSettings;
@@ -75,7 +77,7 @@ export function buildRequestBody<TApi extends Api>(
 		// synthesize a logical turn while constructing startup/prewarm bodies.
 		"prewarm",
 	);
-	const settings = options?.modelSettings ?? loadModelSettings(model);
+	const settings = options?.modelSettings ?? loadModelSettings(model, undefined, undefined, options?.sessionId);
 	const capabilities = settings.modelProfile?.effective.responses;
 	const tools = context.tools && context.tools.length > 0
 		? convertResponsesTools(context.tools, { strict: null, supportsOpenAIGrammarTools: supportsGrammar(model) }).map((tool) =>
@@ -158,8 +160,8 @@ export function buildRequestBody<TApi extends Api>(
 		body.max_output_tokens = Math.max(16, options.maxTokens);
 	}
 
-	const serviceTier = (options as { serviceTier?: string } | undefined)?.serviceTier;
-	if (serviceTier === "flex" || (serviceTier !== undefined && serviceTier === settings.fastServiceTier)) {
+	const serviceTier = options?.serviceTier === undefined ? settings.service_tier : options.serviceTier;
+	if (settings.providerShimActive && isServiceTier(serviceTier)) {
 		body.service_tier = serviceTier;
 	}
 

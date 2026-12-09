@@ -1,7 +1,31 @@
-import type { WebSearchProfile } from "./types.js";
+import { isServiceTier } from "../service-tier.js";
+import type { ServiceTierCostMultipliers, WebSearchProfile } from "./types.js";
 
 function record(value: unknown): value is Record<string, unknown> {
 	return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+export function sanitizeServiceTierCostMultipliers(
+	value: unknown,
+	path: string,
+	diagnostics: string[],
+): ServiceTierCostMultipliers | undefined {
+	if (value === undefined) return undefined;
+	if (!record(value)) {
+		diagnostics.push(`${path}: serviceTierCostMultipliers must be an object`);
+		return undefined;
+	}
+	const multipliers: ServiceTierCostMultipliers = {};
+	for (const [tier, multiplier] of Object.entries(value)) {
+		if (!isServiceTier(tier)) {
+			diagnostics.push(`${path}: serviceTierCostMultipliers has unknown tier ${tier}`);
+		} else if (typeof multiplier !== "number" || !Number.isFinite(multiplier) || multiplier <= 0) {
+			diagnostics.push(`${path}: serviceTierCostMultipliers.${tier} must be a positive finite number`);
+		} else {
+			multipliers[tier] = multiplier;
+		}
+	}
+	return multipliers;
 }
 
 export function sanitizeWebSearch(value: unknown, path: string, diagnostics: string[]): false | WebSearchProfile | undefined {

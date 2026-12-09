@@ -1,5 +1,4 @@
 import type { SimpleStreamOptions } from "@earendil-works/pi-ai";
-import { type ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 import { type CodexRequestIdentity } from "../../codex-wire-identity.js";
 import type { ToolProtocolSnapshot } from "../../tool-protocol.js";
 
@@ -110,8 +109,6 @@ interface ResponseEnvelope {
 	error?: { message?: string };
 	[key: string]: unknown;
 }
-
-export type ServiceTier = ResponseCreateParamsStreaming["service_tier"];
 
 export type ProviderTransport = NonNullable<SimpleStreamOptions["transport"]>;
 

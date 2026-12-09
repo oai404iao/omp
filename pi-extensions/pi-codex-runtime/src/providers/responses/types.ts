@@ -1,6 +1,5 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { type Context, type Usage } from "@earendil-works/pi-ai";
-import { type ResponseCreateParamsStreaming } from "openai/resources/responses/responses.js";
 import type { GrammarInputBuffer } from "./sampling.js";
 
 type MessageRole = Context["messages"][number]["role"];
@@ -54,12 +53,12 @@ export type InternalAssistantContent = Extract<Message, { role: "assistant" }>["
 
 export interface OpenAIResponsesStreamOptions {
 	grammarToolInputProperties?: ReadonlyMap<string, string>;
-	serviceTier?: ResponseCreateParamsStreaming["service_tier"];
+	serviceTier?: string;
 	resolveServiceTier?: (
-		responseServiceTier: ResponseCreateParamsStreaming["service_tier"] | undefined,
-		requestServiceTier: ResponseCreateParamsStreaming["service_tier"] | undefined,
-	) => ResponseCreateParamsStreaming["service_tier"] | undefined;
-	applyServiceTierPricing?: (usage: Usage, serviceTier: ResponseCreateParamsStreaming["service_tier"] | undefined) => void;
+		responseServiceTier: string | null | undefined,
+		requestServiceTier: string | undefined,
+	) => string | undefined;
+	applyServiceTierPricing?: (usage: Usage, serviceTier: string | undefined) => void;
 	webSearchCitationSources?: ReadonlyArray<WebSearchCitationSource>;
 	historicalCitationSources?: ReadonlyArray<CitationSource>;
 }

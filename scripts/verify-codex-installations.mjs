@@ -221,7 +221,7 @@ async function mixedRuntimeProbes() {
   await runAsync(process.execPath, [join(root, "tests/codex/support/packed-runtime-probe.mjs"), piVersion, ...versions, ...paths], {
     cwd: directory, timeout: 90000, env: { ...process.env, PI_OFFLINE: "1", PI_TELEMETRY: "0" },
   });
-  console.log(`✓ Pi loader: source-built runtime variants ${versions.join(" / ")}, both owners, cache, inline identity/Fast, incompatible ABI`);
+  console.log(`✓ Pi loader: source-built runtime variants ${versions.join(" / ")}, both owners, cache, inline identity/service tier, incompatible ABI`);
   checks += 2;
 }
 

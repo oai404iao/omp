@@ -22,7 +22,7 @@ for (const id of ["gpt-6-astra", "gpt-6-sol", "gpt-6-luna"]) {
 			assert.equal(settings.openaiTransport, "sse");
 			assert.equal(settings.openaiWebSocketPrewarm, false);
 			assert.equal(settings.compactionMode, "pi");
-			assert.equal(settings.fastServiceTier, undefined);
+			assert.deepEqual(settings.serviceTierCostMultipliers, {});
 			assert.equal(settings.webSearchImplementation, undefined);
 			assert.equal(settings.imageGenerationImplementation, undefined);
 			const capabilities = computeToolCapabilities(model, DEFAULT_SETTINGS);
@@ -120,8 +120,7 @@ test("GPT-6.1 Sol defaults match the GPT-5.6 Sol Lite capabilities", () =>
 		assert.equal(settings.openaiTransport, "auto");
 		assert.equal(settings.openaiWebSocketPrewarm, true);
 		assert.equal(settings.compactionMode, "responses");
-		assert.equal(settings.fastServiceTier, "priority");
-		assert.equal(settings.modelProfile?.effective.fast && settings.modelProfile.effective.fast.costMultiplier, 2);
+		assert.deepEqual(settings.serviceTierCostMultipliers, { priority: 2 });
 		const capabilities = computeToolCapabilities(model, DEFAULT_SETTINGS);
 		assert.equal(capabilities.apply_patch.enabled, true);
 		assert.equal(capabilities.web_search.enabled, true);

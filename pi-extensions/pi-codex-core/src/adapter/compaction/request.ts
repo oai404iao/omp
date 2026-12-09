@@ -3,7 +3,6 @@ import { type Api, type Context, type Model, type SimpleStreamOptions } from "@e
 import { hasCodexRequestAuth, resolveCodexRequestAccountId, withResolvedAuthBaseUrl } from "@oai404iao/pi-codex-runtime/internal/codex-http";
 import { resolveCodexRequestProfile } from "@oai404iao/pi-codex-runtime/internal/codex-request-profile";
 import { resolveCodexRequestIdentity, type CodexRequestIdentity } from "@oai404iao/pi-codex-runtime/internal/codex-wire-identity";
-import { applyFastModeServiceTier } from "../../fast-mode.js";
 import { applyEndpointPolicy, loadModelSettings, type ResolvedCodexModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
 import { rewriteNativeOpenAiTools } from "../../provider-native-tools.js";
 import { CODEX_COMPACTION_TRIGGER_TYPE } from "../../providers/openai-codex/constants.js";
@@ -63,7 +62,7 @@ async function requestNativeCompaction(
 		options.turnId ? { turn_id: options.turnId } : undefined,
 		"compaction",
 	);
-	let body = applyFastModeServiceTier(buildRequestBody(model, context, profile, {
+	let body = buildRequestBody(model, context, profile, {
 		ownsNativeTool: options.ownsNativeTool,
 		toolProtocols: options.getToolProtocols?.(context.tools),
 		...requestBodyToolOptions(settings),
@@ -73,7 +72,7 @@ async function requestNativeCompaction(
 		reasoning: requestThinkingLevel(model, options.reasoning),
 		sessionId: options.sessionId,
 		requestIdentity,
-	}), settings, model);
+	});
 	if (requestIdentity) requestIdentity = {
 		...requestIdentity, model: model.id, reasoningEffort: configurationUpdateEffort(body) ?? body.reasoning?.effort, compaction: options.compaction,
 	};

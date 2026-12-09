@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { SERVICE_TIERS } from "../src/service-tier.js";
 
 type SchemaNode = {
 	[key: string]: unknown;
@@ -57,13 +58,14 @@ test("model schema avoids oneOf so JSON LSPs can offer every value completion", 
 			{ implementation: "standalone" },
 		],
 	);
+});
 
-	const fast = propertySchema(["$defs", "model", "properties", "fast"]);
-	assert.deepEqual(fast.if, { type: "boolean" });
-	assert.deepEqual(fast.then, { const: false });
-	assert.deepEqual(fast.else, { type: "object" });
-	assert.deepEqual(
-		(fast.defaultSnippets as Array<{ body: unknown }>).map(({ body }) => body),
-		[false, { serviceTier: "priority" }],
-	);
+test("model schema offers only named service tiers with positive multipliers", () => {
+	const multipliers = propertySchema(["$defs", "model", "properties", "serviceTierCostMultipliers"]);
+	assert.equal(multipliers.type, "object");
+	assert.equal(multipliers.additionalProperties, false);
+	assert.deepEqual(multipliers.properties, Object.fromEntries(
+		SERVICE_TIERS.map(tier => [tier, { $ref: "#/$defs/serviceTierCostMultiplier" }]),
+	));
+	assert.deepEqual(propertySchema(["$defs", "serviceTierCostMultiplier"]), { type: "number", exclusiveMinimum: 0 });
 });

@@ -9,10 +9,9 @@ import {
 	type CodexMinimalToolsSettings,
 } from "../settings.js";
 import { resolveCodexRequestProfile } from "../codex-request-profile.js";
-import { sanitizeWebSearch } from "./profile-options.js";
+import { sanitizeServiceTierCostMultipliers, sanitizeWebSearch } from "./profile-options.js";
 import type {
 	EffectiveModelProfile,
-	FastModeProfile,
 	ModelCatalogFile,
 	ModelIdentityLike,
 	ModelProfilePatch,
@@ -66,7 +65,7 @@ const SAFE_PROFILE: EffectiveModelProfile = {
 		imageGeneration: false,
 	},
 	compaction: "pi",
-	fast: false,
+	serviceTierCostMultipliers: {},
 };
 
 const BUNDLED_CATALOG = parseBundledCatalog();
@@ -152,28 +151,6 @@ function sanitizeResponses(
 	return result;
 }
 
-function sanitizeFast(
-	value: unknown,
-	path: string,
-	diagnostics: string[],
-): false | FastModeProfile | undefined {
-	if (value === undefined || value === false) return value;
-	if (!isRecord(value) || typeof value.serviceTier !== "string" || !value.serviceTier.trim()) {
-		diagnostics.push(`${path}: fast must be false or an object with serviceTier`);
-		return undefined;
-	}
-	diagnoseUnknownKeys(value, ["serviceTier", "costMultiplier"], `${path}.fast`, diagnostics);
-	const result: FastModeProfile = { serviceTier: value.serviceTier.trim() };
-	if (value.costMultiplier !== undefined) {
-		if (typeof value.costMultiplier === "number" && Number.isFinite(value.costMultiplier) && value.costMultiplier > 0) {
-			result.costMultiplier = value.costMultiplier;
-		} else {
-			diagnostics.push(`${path}: fast.costMultiplier must be a positive number`);
-		}
-	}
-	return result;
-}
-
 function sanitizeProfile(
 	value: unknown,
 	path: string,
@@ -185,7 +162,7 @@ function sanitizeProfile(
 	}
 	diagnoseUnknownKeys(
 		value,
-		["id", "extends", "enabled", "responses", "tools", "compaction", "fast"],
+		["id", "extends", "enabled", "responses", "tools", "compaction", "serviceTierCostMultipliers"],
 		path,
 		diagnostics,
 	);
@@ -242,8 +219,8 @@ function sanitizeProfile(
 		diagnostics.push(`${path}: invalid compaction mode; responses-compact was removed`);
 		result.compaction = "pi";
 	}
-	const fast = sanitizeFast(value.fast, path, diagnostics);
-	if (fast !== undefined) result.fast = fast;
+	const multipliers = sanitizeServiceTierCostMultipliers(value.serviceTierCostMultipliers, path, diagnostics);
+	if (multipliers !== undefined) result.serviceTierCostMultipliers = multipliers;
 	return result;
 }
 
@@ -291,6 +268,14 @@ function deepMerge<T>(base: T, patch: unknown): T {
 	return output as T;
 }
 
+function mergeProfilePatches(base: ModelProfilePatch, patch: ModelProfilePatch): ModelProfilePatch {
+	const { serviceTierCostMultipliers, ...rest } = patch;
+	return {
+		...deepMerge(base, rest),
+		...(serviceTierCostMultipliers === undefined ? {} : { serviceTierCostMultipliers }),
+	};
+}
+
 export function modelsPath(agentDir?: string): string {
 	return join(configDir(agentDir), MODELS_FILE_NAME);
 }
@@ -319,7 +304,7 @@ function buildCatalog(): LoadedCatalog {
 		const key = normalizeId(patch.id);
 		const existing = entries.get(key);
 		entries.set(key, {
-			patch: existing ? deepMerge(existing.patch, patch) : patch,
+			patch: existing ? mergeProfilePatches(existing.patch, patch) : patch,
 			sources: existing ? ["bundled", "user"] : ["user"],
 			removedHostedImageGeneration: removedHostedImagePatches.has(patch),
 		});
@@ -360,7 +345,7 @@ function buildCatalog(): LoadedCatalog {
 				removedImageSetting = removedHostedImageGeneration.has(parentKey);
 			}
 			patch = {
-				...deepMerge(parent, patch),
+				...mergeProfilePatches(parent, patch),
 				id: entry.patch.id,
 				extends: entry.patch.extends,
 			};
@@ -402,7 +387,7 @@ function normalizeProfile(
 		responses: deepMerge(SAFE_PROFILE.responses, patch.responses ?? {}),
 		tools: deepMerge(SAFE_PROFILE.tools, patch.tools ?? {}),
 		compaction: patch.compaction ?? SAFE_PROFILE.compaction,
-		fast: patch.fast ?? SAFE_PROFILE.fast,
+		serviceTierCostMultipliers: { ...(patch.serviceTierCostMultipliers ?? SAFE_PROFILE.serviceTierCostMultipliers) },
 	};
 	effective.responses.reasoningSummary = resolveCodexRequestProfile({
 		responsesMode: effective.responses.mode,
@@ -434,9 +419,9 @@ function normalizeProfile(
 			diagnostics.push(`${patch.id}: native compaction requires responses.providerShim; compaction was reset to pi`);
 			effective.compaction = "pi";
 		}
-		if (effective.fast) {
-			diagnostics.push(`${patch.id}: Fast service tiers require responses.providerShim; fast was disabled`);
-			effective.fast = false;
+		if (Object.keys(effective.serviceTierCostMultipliers).length > 0) {
+			diagnostics.push(`${patch.id}: serviceTierCostMultipliers require responses.providerShim`);
+			effective.serviceTierCostMultipliers = {};
 		}
 	}
 	return effective;
@@ -541,7 +526,6 @@ function legacyProfilePatch(
 				: false,
 		},
 		compaction: settings.compactionMode,
-		fast: existing?.fast ?? false,
 	};
 }
 

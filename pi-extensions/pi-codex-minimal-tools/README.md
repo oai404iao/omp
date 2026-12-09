@@ -6,7 +6,7 @@
 
 | 依赖 | 提供什么 |
 | --- | --- |
-| [core](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-core#readme) | Standard/Lite Responses、SSE/WS、预热、原生压缩、诊断和 Fast 命令 |
+| [core](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-core#readme) | Standard/Lite Responses、SSE/WS、预热、原生压缩、诊断和 `/service_tier` 命令 |
 | [tools](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-tools#readme) | `apply_patch`、`web_search`、`image_generation`，含执行、显示与 `/image-gen` |
 
 要求 Node.js ≥22.19.0、Pi ≥1.5.2；仅验证 Pi 1.5.2。
@@ -42,13 +42,13 @@ pi install /absolute/path/to/omp/pi-extensions/pi-codex-minimal-tools
 | --- | --- |
 | 查看实际模型 profile、能力与 active 状态 | `/codex-minimal-tools` |
 | 查看配置/目录诊断 | `/codex-minimal-tools:doctor`，或 `/codex-minimal-tools doctor` |
-| 查看/修改会话 Fast | `/fast [on\|off\|status]`；不带参数切换 |
+| 查看/修改会话服务档位 | `/service_tier` 查看。参数可用 `auto`、`default`、`flex`、`priority`、`ultrafast` 或 `unset` |
 | 压缩会话 | Pi `/compact`，遵守当前 profile 与不透明 checkpoint 保护 |
 | 后台生成或编辑图片 | `/image-gen <prompt> [@reference.png]` |
 | 修改文件、查资料、生成图片 | 由模型调用 `apply_patch`、`web_search`、`image_generation` |
 | 查看本地图片 | Pi 原生 `read`，不是新增的图片检查工具 |
 
-Fast 配置默认值只影响新会话；`/fast` 只保存当前会话选择，不写配置。选择支持 resume、reload、分支和 fork/clone；子代理在下次请求（含 followup）跟随主代理当前选择，已发请求不变。没有 Fast profile 的模型不受影响。
+全局 `service_tier` 设定新会话的档位。`/service_tier` 只保存当前会话选择。子代理的每次新请求都跟随主代理当前的档位。档位由 Responses shim 发送，实际可用性由服务端决定。
 
 patch 声明生效时隐藏所选 Pi `edit`/`write` 的模型声明，但不移出 active set：codemode 仍可调用，历史选择和恢复由 Pi 管理，明确禁用的工具不会被重新启用。
 
@@ -56,10 +56,10 @@ patch 声明生效时隐藏所选 Pi `edit`/`write` 的模型声明，但不移�
 
 | 精确 profile | 默认值 |
 | --- | --- |
-| `openai/gpt-6.1-sol` | 显式继承 `openai/gpt-5.6-sol`：Lite、auto WS/SSE、预热、standalone web/image、custom patch、原生压缩和 Fast 可用（priority、2x 配置倍率） |
-| `openai/gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` | Standard SSE、custom patch；远程工具、原生压缩、预热和 Fast 默认关闭 |
+| `openai/gpt-6.1-sol` | 显式继承 `openai/gpt-5.6-sol`：Lite、auto WS/SSE、预热、standalone web/image、custom patch、原生压缩，`priority` 费用倍率为 2 |
+| `openai/gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna` | Standard SSE、custom patch；远程工具、原生压缩和预热默认关闭 |
 
-这是兼容配置，不是实际端点权限、账号资格或 Fast 定价保证。其他 `openai-codex` Lite profile 单独保留，不从相似名字推断支持。未知或禁用模型继续使用 Pi 原生实现。
+这是兼容配置，不是实际端点权限、账号资格或档位定价保证。其他 `openai-codex` Lite profile 单独保留，不从相似名字推断支持。未知或禁用模型继续使用 Pi 原生实现。
 GPT-6.2 的默认值和生效条件见 [runtime 内置兼容性默认值](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-runtime#内置兼容性默认值)。
 
 ### codemode 与 SDK
@@ -68,7 +68,7 @@ GPT-6.2 的默认值和生效条件见 [runtime 内置兼容性默认值](https:
 
 启用原生 codemode/tool-search 时，core 跳过推测 WS 预热。没有原生 checkpoint 时可退回 Pi 文本压缩；已有不透明 checkpoint 时保留并拒绝重压缩。禁用两个编排工具后在原模型重试 `/compact`，或导航回 checkpoint 之前。
 
-SDK 创建子会话时，直接依赖 `@oai404iao/pi-codex-runtime`，并从它的 `./subagent-inline` 入口导入身份与 Fast 继承集成。见 [runtime 接入示例](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-runtime#readme)。
+SDK 创建子会话时，直接依赖 `@oai404iao/pi-codex-runtime`，并从它的 `./subagent-inline` 入口导入身份与服务档位继承集成。见 [runtime 接入示例](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-runtime#readme)。
 
 <a id="configuration-and-installation"></a>
 
@@ -87,11 +87,11 @@ SDK 创建子会话时，直接依赖 `@oai404iao/pi-codex-runtime`，并从它�
 
 | `config.json` 字段 | 默认值 | 用途 |
 | --- | --- | --- |
-| `enabled` | `true` | 引擎/能力总开关；诊断/Fast 命令仍可查看状态 |
+| `enabled` | `true` | 引擎/能力总开关；诊断和 `/service_tier` 命令仍可查看状态 |
 | `autoEnable` | `true` | 支持模型自动激活工具，尊重 Pi 明确禁用 |
 | `applyPatch`、`webSearch`、`imageGeneration` | 各 `true` | 独立能力开关，false 阻止注册、专用显示与命令，不改其他模型行为 |
 | `webSocketEnabled` | `true` | false 强制 SSE 并关闭 WS 预热 |
-| `fastMode` | `false` | 新会话 Fast 默认值 |
+| `service_tier` | `null` | 新会话的 Responses 服务档位 |
 | `codexRequestExtensions` | `true` | 可选 Codex 请求身份与元数据 |
 | `endpoint_config` | `[]` | 精确 provider/base URL 的能力白名单 |
 | `imageOutputDir` | `".pi/openai-codex-images"` | 图片输出目录；相对工作区根 |
@@ -125,7 +125,7 @@ SDK 创建子会话时，直接依赖 `@oai404iao/pi-codex-runtime`，并从它�
 }
 ```
 
-profile 选择 patch 的 function/custom、搜索的 hosted/standalone、图片的 standalone，以及 Responses mode/transport/compaction/Fast。`endpoint_config` 则按 **Pi 认证解析后的** provider/base URL 限制 `responsesMode`、`transport`、`webSearch`、`imageGeneration`、`compaction`。列表省略则继承，`[]` 拒绝；允许值不启用工具、不挑 fallback。
+profile 选择 patch 的 function/custom、搜索的 hosted/standalone、图片的 standalone，以及 Responses 格式、传输、压缩和服务档位费用倍率。`endpoint_config` 则按 **Pi 认证解析后的** provider/base URL 限制 `responsesMode`、`transport`、`webSearch`、`imageGeneration`、`compaction`。列表省略则继承，`[]` 拒绝；允许值不启用工具、不挑 fallback。
 
 明确 unsupported 只暂时禁用当前会话/端点的对应模式并警告；失败不重发，不改凭据/配置。认证、限流、通用 404/5xx 和连接错误不算能力证据。首个请求解析认证前工具投影可能待定；执行始终检查声明，`/reload` 刷新并清除暂时拒绝。
 

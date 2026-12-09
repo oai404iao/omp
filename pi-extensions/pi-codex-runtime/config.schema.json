@@ -71,10 +71,10 @@
       "description": "Global Responses WebSocket master switch. false forces SSE and disables WebSocket prewarm for every model profile.",
       "default": true
     },
-    "fastMode": {
-      "type": "boolean",
-      "description": "Fast mode default for new sessions. /fast changes only the current session; subagents follow the main agent. Only profiles declaring a Fast service tier are affected.",
-      "default": false
+    "service_tier": {
+      "enum": [null, "auto", "default", "flex", "priority", "ultrafast"],
+      "description": "Service tier default for new sessions. null omits service_tier from requests. /service_tier changes the current session, and subagents follow the main agent.",
+      "default": null
     },
     "applyPatch": {
       "type": "boolean",

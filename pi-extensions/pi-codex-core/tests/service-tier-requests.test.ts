@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SessionManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { installFastModeLifecycle, setSessionFastMode } from "@oai404iao/pi-codex-runtime/internal/fast-mode-state";
+import { installServiceTierLifecycle, setSessionServiceTier } from "@oai404iao/pi-codex-runtime/internal/service-tier-state";
+import type { ServiceTier } from "@oai404iao/pi-codex-runtime/internal/service-tier";
 import { loadModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
 import { requestOpenAINativeCompaction } from "@oai404iao/pi-codex-core/internal/adapter/compaction/request";
 import { createStartupPrewarmLifecycle } from "@oai404iao/pi-codex-core/internal/extension/startup-prewarm";
@@ -10,18 +11,18 @@ import { deferred, eventContext, responsesModel, withCodexSettings } from "../..
 import { createProviderHarness } from "./support/openai-codex-test-support.js";
 import { startWebSocketServer, successEvents } from "./support/websocket-test-support.js";
 
-function fastSession(parent?: SessionManager) {
+function tierSession(parent?: SessionManager) {
 	const manager = SessionManager.inMemory();
 	const handlers: Record<string, Function[]> = {};
 	const pi = {
 		appendEntry: (type: string, data: unknown) => manager.appendCustomEntry(type, data),
 		on: (event: string, handler: Function) => { (handlers[event] ??= []).push(handler); },
 	} as unknown as ExtensionAPI;
-	installFastModeLifecycle(pi, parent);
+	installServiceTierLifecycle(pi, parent);
 	for (const handler of handlers.session_start ?? []) handler({}, { sessionManager: manager });
 	return {
 		manager, id: manager.getSessionId(),
-		set: (enabled: boolean) => setSessionFastMode(pi, manager, enabled),
+		set: (tier: ServiceTier | null) => setSessionServiceTier(pi, manager, tier),
 		close: () => { for (const handler of handlers.session_shutdown ?? []) handler({}); },
 	};
 }
@@ -34,11 +35,11 @@ function response() {
 	})}\n\n`);
 }
 
-test("stream and native compaction use live inherited Fast without changing requests already sent", async () => {
-	await withCodexSettings({ fastMode: false, openaiTransport: "sse", compactionMode: "responses" }, async () => {
-		const root = fastSession();
-		const child = fastSession(root.manager);
-		const independent = fastSession();
+test("stream and native compaction use live inherited service tiers without changing requests already sent", async () => {
+	await withCodexSettings({ service_tier: null, openaiTransport: "sse", compactionMode: "responses" }, async () => {
+		const root = tierSession();
+		const child = tierSession(root.manager);
+		const independent = tierSession();
 		const previousFetch = globalThis.fetch;
 		const bodies: Record<string, unknown>[] = [];
 		const pending = deferred<Response>();
@@ -51,37 +52,37 @@ test("stream and native compaction use live inherited Fast without changing requ
 		try {
 			const provider = createProviderHarness().providers.openai;
 			const context = { systemPrompt: "", messages: [], tools: [] };
-			const run = async (sessionId: string, serviceTier?: string, model = responsesModel) => {
-				const stream = provider.streamSimple(model, context, { apiKey: "fixture", sessionId, serviceTier });
+			const run = async (sessionId: string, serviceTier?: ServiceTier | null) => {
+				const stream = provider.streamSimple(responsesModel, context, { apiKey: "fixture", sessionId, serviceTier });
 				const result = await stream.result();
 				assert.equal(result.stopReason, "stop", result.errorMessage);
 			};
-			root.set(true);
+			root.set("ultrafast");
 			const first = run(child.id);
 			await sent.promise;
-			root.set(false);
+			root.set(null);
 			pending.resolve(response());
 			await first;
-			assert.equal(bodies[0].service_tier, "priority");
+			assert.equal(bodies[0].service_tier, "ultrafast");
 			await run(child.id);
 			assert.equal(bodies.at(-1)?.service_tier, undefined);
-			root.set(true);
+			root.set("ultrafast");
 			await run(child.id);
-			assert.equal(bodies.at(-1)?.service_tier, "priority");
+			assert.equal(bodies.at(-1)?.service_tier, "ultrafast");
 			await run(independent.id);
 			assert.equal(bodies.at(-1)?.service_tier, undefined);
 			await run(child.id, "flex");
 			assert.equal(bodies.at(-1)?.service_tier, "flex");
-			await run(child.id, undefined, { ...responsesModel, id: "gpt-5.4-mini" });
+			await run(child.id, null);
 			assert.equal(bodies.at(-1)?.service_tier, undefined);
 
 			const settings = loadModelSettings(responsesModel, undefined, undefined, child.id);
-			for (const enabled of [false, true]) {
-				root.set(enabled);
+			for (const tier of [null, "flex", "priority"] as const) {
+				root.set(tier);
 				await requestOpenAINativeCompaction(responsesModel, context, {
 					mode: "responses", apiKey: "fixture", sessionId: child.id, settings,
 				});
-				assert.equal(bodies.at(-1)?.service_tier, enabled ? "priority" : undefined);
+				assert.equal(bodies.at(-1)?.service_tier, tier ?? undefined);
 			}
 		} finally {
 			globalThis.fetch = previousFetch;
@@ -90,11 +91,14 @@ test("stream and native compaction use live inherited Fast without changing requ
 	});
 });
 
-test("startup prewarm uses the restored session Fast selection", async () => {
-	await withCodexSettings({ fastMode: false, openaiTransport: "websocket" }, async () => {
-		const root = fastSession();
-		root.set(true);
-		const server = await startWebSocketServer([() => successEvents("prewarm-fast")]);
+test("WebSocket startup prewarm and turns use the current session service tier", async () => {
+	await withCodexSettings({ service_tier: null, openaiTransport: "websocket" }, async () => {
+		const root = tierSession();
+		root.set("ultrafast");
+		const server = await startWebSocketServer([
+			() => successEvents("prewarm-ultrafast"),
+			() => successEvents("turn-flex"),
+		]);
 		const pi = {
 			getActiveTools: () => [], getAllTools: () => [], getThinkingLevel: () => "off",
 		} as unknown as ExtensionAPI;
@@ -104,7 +108,16 @@ test("startup prewarm uses the restored session Fast selection", async () => {
 			lifecycle.start(ctx);
 			await lifecycle.get(root.id, ctx.model!);
 			assert.equal(server.requests.length, 1);
-			assert.equal(server.requests[0].service_tier, "priority");
+			assert.equal(server.requests[0].service_tier, "ultrafast");
+
+			root.set("flex");
+			const result = await createProviderHarness().providers.openai.streamSimple(
+				ctx.model, { systemPrompt: "", messages: [], tools: [] }, { apiKey: "test-key", sessionId: root.id },
+			).result();
+			assert.equal(result.stopReason, "stop", result.errorMessage);
+			assert.equal(server.requests.length, 2);
+			assert.equal(server.requests[1].service_tier, "flex");
+			assert.equal(server.requests[1].previous_response_id, undefined);
 		} finally {
 			lifecycle.reset();
 			closeProviderWebSocketSessions();

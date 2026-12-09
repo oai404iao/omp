@@ -9,10 +9,11 @@ import { resolveModelProfile } from "./catalog.js";
 import { requestConfigurationDiagnostics } from "./request-diagnostics.js";
 import { endpointDeclares, type EndpointCapability } from "../endpoint-config.js";
 import { endpointWasRejected } from "../endpoint-state.js";
-import { sessionFastMode } from "../fast-mode-state.js";
+import { sessionServiceTier } from "../service-tier-state.js";
 import type {
 	ModelIdentityLike,
 	ResolvedModelProfile,
+	ServiceTierCostMultipliers,
 } from "./types.js";
 
 export interface ResolvedCodexModelSettings extends CodexMinimalToolsSettings {
@@ -26,8 +27,7 @@ export interface ResolvedCodexModelSettings extends CodexMinimalToolsSettings {
 	opaqueReplayAllowed?: boolean;
 	webSearchImplementation?: "hosted" | "standalone";
 	imageGenerationImplementation?: "standalone";
-	fastServiceTier?: string;
-	fastCostMultiplier?: number;
+	serviceTierCostMultipliers: ServiceTierCostMultipliers;
 }
 
 export function supportsCodexResponsesApi(model: ModelIdentityLike | undefined): boolean {
@@ -63,6 +63,7 @@ function resolveModelSettings(
 			imageGeneration: false,
 			webSearchEnabled: false,
 			applyPatchEnabled: false,
+			serviceTierCostMultipliers: {},
 		};
 	}
 
@@ -114,8 +115,7 @@ function resolveModelSettings(
 		modelProfileHash: modelProfile.profileHash,
 		webSearchImplementation,
 		imageGenerationImplementation,
-		fastServiceTier: providerShimActive && effective.fast ? effective.fast.serviceTier : undefined,
-		fastCostMultiplier: providerShimActive && effective.fast ? effective.fast.costMultiplier : undefined,
+		serviceTierCostMultipliers: providerShimActive ? effective.serviceTierCostMultipliers : {},
 	};
 }
 
@@ -139,7 +139,7 @@ export function applyEndpointPolicy(
 	resolved: ResolvedCodexModelSettings, model: ModelIdentityLike | undefined, sessionId?: string,
 ): ResolvedCodexModelSettings {
 	const settings = { ...resolved, requestDiagnostics: [...resolved.requestDiagnostics] };
-	settings.fastMode = sessionFastMode(sessionId, settings.fastMode);
+	settings.service_tier = sessionServiceTier(sessionId, settings.service_tier);
 	settings.opaqueReplayAllowed = Boolean(settings.providerShimActive
 		&& endpointDeclares(settings.endpoint_config, model ?? {}, "compaction.responses")
 		&& !endpointWasRejected(model ?? {}, sessionId, "compaction.responses"));

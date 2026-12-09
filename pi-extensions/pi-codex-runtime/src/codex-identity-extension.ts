@@ -1,6 +1,6 @@
 import { claimSessionFeature } from "./session-claims.js";
 import { getCodexBroker } from "./broker.js";
-import { installFastModeLifecycle } from "./fast-mode-state.js";
+import { installServiceTierLifecycle } from "./service-tier-state.js";
 import { readSubagentLineage, type SubagentLineage } from "./codex-session-lineage.js";
 import { installCodexTurnLifecycle } from "./codex-turn-lifecycle.js";
 import {
@@ -241,19 +241,19 @@ export function installCodexIdentityLifecycle(pi: ExtensionAPI): void {
 	installCodexTurnLifecycle(pi);
 }
 
-/** Session identity and Fast inheritance, including when normal extension inheritance is off. */
+/** Session identity and service tier inheritance, including when normal extension inheritance is off. */
 export function createCodexSubagentInlineExtension(
 	options: { parentSessionManager?: CodexIdentitySessionView; openAIIdentity?: boolean } = {},
 ): InlineExtension {
 	return {
 		name: "pi-codex-subagent-identity",
 		factory: (pi) => {
-			// Inline and capability factories share Fast and identity state in either load order.
+			// Inline and capability factories share service tier and identity state in either load order.
 			getCodexBroker(pi);
 			if (options.parentSessionManager && options.openAIIdentity !== false) {
 				ensureCodexSessionIdentity(options.parentSessionManager);
 			}
-			installFastModeLifecycle(pi, options.parentSessionManager);
+			installServiceTierLifecycle(pi, options.parentSessionManager);
 			if (options.openAIIdentity !== false) installCodexIdentityLifecycle(pi);
 			else installCodexTurnLifecycle(pi);
 		},

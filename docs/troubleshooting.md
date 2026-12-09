@@ -30,7 +30,7 @@
 未知模型保持 Pi 原生行为；相似名称不会继承能力。
 端点白名单和明确的 unsupported 响应会限制受影响模式，不会偷偷改账号、换 route 或回退执行。
 
-Fixture 成功只能证明固定输入下的实现行为，不能证明真实账号有 Lite、搜索、图像或 Fast 权限，
+Fixture 成功只能证明固定输入下的实现行为，不能证明真实账号有 Lite、搜索、图像或指定档位的权限，
 也不能核实价格。不要添加另一份环境密钥来试图绕过；先看
 [core](../pi-extensions/pi-codex-core/README.md) 与 [tools](../pi-extensions/pi-codex-tools/README.md) 的诊断。
 
