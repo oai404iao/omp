@@ -75,6 +75,21 @@ test("empty, multiple and mismatched metadata fail closed", { skip: process.plat
   }
 });
 
+test("dist-tags accepts one tag map and rejects ambiguous results", { skip: process.platform === "win32" }, t => {
+  const tags = { latest: "3.1.2", next: "3.2.0-next.0" };
+  const options = { operation: "lookupDistTags", pin: "12.2.3", clientVersion: "12.2.3" };
+  for (const response of [tags, [tags]]) {
+    const child = lookup(t, response, options);
+    assert.equal(child.status, 0, child.stderr);
+    assert.deepEqual(JSON.parse(child.stdout), tags);
+  }
+  for (const response of [[], [tags, tags], [[tags]], [null]]) {
+    const child = lookup(t, response, options);
+    assert.notEqual(child.status, 0);
+    assert.match(child.stderr, /npm returned malformed dist-tags/);
+  }
+});
+
 test("npm client must match the exact repository pin", { skip: process.platform === "win32" }, t => {
   for (const options of [
     ...["lookupPublishedVersion", "lookupDistTags", "lookupPublishedVersions"]
