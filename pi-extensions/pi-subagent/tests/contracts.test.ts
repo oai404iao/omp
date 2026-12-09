@@ -32,12 +32,16 @@ test("seven-tool contract: plaintext closed schemas, required fields, defaults, 
 	assert(Value.Check(WaitAgentParameters, { timeout_ms: 0 }));
 	assert(Value.Check(WaitAgentParameters, { timeout_ms: 300_000 }));
 	assert(!Value.Check(WaitAgentParameters, { timeout_ms: 3600001 }));
-	assert(!Value.Check(WaitAgentParameters, { targets: ["worker"] }));
+	assert(Value.Check(WaitAgentParameters, { targets: ["worker"] }));
+	for (const mode of ["any", "all"]) assert(Value.Check(WaitAgentParameters, { targets: ["worker", "/root/reviewer"], mode }));
+	assert(!Value.Check(WaitAgentParameters, { targets: [] }));
+	assert(!Value.Check(WaitAgentParameters, { targets: [""] }));
+	assert(!Value.Check(WaitAgentParameters, { targets: ["worker"], mode: "first" }));
 	assert.doesNotMatch(JSON.stringify(schemas), /encrypted|fork_context|completed_turns|runtimeMode/);
 	assert.equal(Object.keys(TOOL_DESCRIPTIONS).length, 7);
 	assert.equal(createHash("sha256").update(JSON.stringify(TOOL_NAMES.map((name, index) => ({
 		name, description: TOOL_DESCRIPTIONS[name], parameters: schemas[index],
-	})))).digest("hex"), "d9877c3effba878ff3ad72ec02f2867cbe7afa7d5e1b3cb496678e9228549dae",
+	})))).digest("hex"), "52c256d08e4963c50a6f113fa865389619eb7818a977d61e084d1ad38cacb9e2",
 	"Approved seven-tool description/schema snapshot changed; review the complete contract before updating.");
 });
 

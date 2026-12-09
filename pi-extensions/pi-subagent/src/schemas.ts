@@ -26,11 +26,11 @@ Pending mail can be delivered together in one turn. This tool returns after enqu
 A task arriving after the current run stops accepting input is retained for a subsequent run. Optional model and thinking override the target's saved selection persistently; omitted fields keep that selection, not the caller's or role's current defaults. A different configuration requires an idle target (PROFILE_CHANGE_REQUIRES_IDLE); identical configuration can be delivered while running. This changes execution configuration only, not role, prompt or permissions.
 
 This tool returns after acceptance, not after task completion. Starting an idle child this way fails immediately if the tree is at capacity. It cannot target /root or reactivate a closing/closed agent.`,
-	wait_agent: `Wait for activity in your own mailbox, including agent messages and completion notifications. Return immediately if input is already pending. New user input steered into the active turn also ends the wait.
+	wait_agent: `Wait for pending mail in your own mailbox, including messages, follow-up tasks and completion notifications. Without targets, any pending mail ends the wait. With targets, wait for mail from any named sender (the default) or from every named sender (mode "all"). Matching pending mail returns immediately. New user input steered into the active turn also ends the wait.
 
-This tool does not wait for a selected agent, return message contents, consume messages, or start another agent. Message contents are delivered separately into your conversation at a safe boundary.
+Sender matching uses exact paths. A sender can satisfy the wait before its run finishes. Waiting leaves all mail queued and does not start agents. Message contents are delivered separately into your conversation at a safe boundary.
 
-Wait only when no independent work remains and further progress depends on incoming work. Implementation, review, and test runs may take several minutes. The default timeout is ${DEFAULT_WAIT_AGENT_TIMEOUT_MS} ms; use 300000 ms for longer tasks. Avoid repeated 10-30 second polling. This is an upper bound: messages or new user input end the wait early.
+Wait only when no independent work remains and further progress depends on incoming work. Implementation, review, and test runs may take several minutes. The default timeout is ${DEFAULT_WAIT_AGENT_TIMEOUT_MS} ms; use 300000 ms for longer tasks. Avoid repeated 10-30 second polling. Matching mail or new user input ends the wait early.
 
 Values below ${MIN_WAIT_AGENT_TIMEOUT_MS} ms are raised to ${MIN_WAIT_AGENT_TIMEOUT_MS} ms; the maximum is ${MAX_WAIT_AGENT_TIMEOUT_MS} ms. A wait timeout does not cancel agents or indicate task failure. Do not restart or interrupt agents solely because a wait timed out.`,
 	interrupt_agent: `Request interruption of an agent's current run and return its previously observed status. The agent keeps its identity, conversation, and undelivered messages and remains available for follow-up tasks.
@@ -92,9 +92,13 @@ export const FollowupTaskParameters = Type.Object({
 	target: target(), message: message("Plaintext instructions for the follow-up task."),
 }, objectOptions);
 export const WaitAgentParameters = Type.Object({
+	targets: Type.Optional(Type.Array(target(), { minItems: 1, description: "Exact agent paths to match as senders of pending mail." })),
+	mode: Type.Optional(Type.Union([Type.Literal("any"), Type.Literal("all")], {
+		default: "any", description: "Match any listed sender or all listed senders. The all mode requires targets.",
+	})),
 	timeout_ms: Type.Optional(Type.Integer({
 		minimum: 0, maximum: MAX_WAIT_AGENT_TIMEOUT_MS, default: DEFAULT_WAIT_AGENT_TIMEOUT_MS,
-		description: `Maximum wait in milliseconds, not a task deadline. Defaults to ${DEFAULT_WAIT_AGENT_TIMEOUT_MS}; use 300000 for longer tasks. Activity ends the wait early. Values below ${MIN_WAIT_AGENT_TIMEOUT_MS} are raised to ${MIN_WAIT_AGENT_TIMEOUT_MS}.`,
+		description: `Maximum wait in milliseconds, not a task deadline. Defaults to ${DEFAULT_WAIT_AGENT_TIMEOUT_MS}; use 300000 for longer tasks. Matching mail or new user input ends the wait early. Values below ${MIN_WAIT_AGENT_TIMEOUT_MS} are raised to ${MIN_WAIT_AGENT_TIMEOUT_MS}.`,
 	})),
 }, objectOptions);
 export const InterruptParameters = Type.Object({ target: target() }, objectOptions);

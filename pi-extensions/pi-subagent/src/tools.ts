@@ -94,7 +94,7 @@ export function createAgentTools(
 			exposure: "model-only",
 			description: TOOL_DESCRIPTIONS.wait_agent, parameters: WaitAgentParameters, outputSchema: WaitOutput,
 			execute: async (_id, params, signal, _update, ctx) =>
-				result({ ...await getController().wait(caller(ctx), params.timeout_ms, signal, () => ctx.hasPendingMessages()) },
+				result({ ...await getController().wait(caller(ctx), params.timeout_ms, signal, () => ctx.hasPendingMessages(), params) },
 					{ agentType: agentType(callerPath) }),
 		}),
 		defineTool({

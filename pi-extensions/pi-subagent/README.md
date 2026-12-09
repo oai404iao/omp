@@ -74,6 +74,12 @@ pi install /absolute/path/to/omp/pi-extensions/pi-subagent
 等待的是**自己的收件箱活动**，不是某个指定子代理完成。实际正文会以单独、带来源的上下文
 消息送入对话。超时不会取消子代理，也不代表任务失败。
 
+如果已派出 `auth_review` 和 `test_review`，可以等两方都有消息后再继续：
+
+```json
+{"targets":["auth_review","test_review"],"mode":"all","timeout_ms":300000}
+```
+
 **4. 显式分派后续任务：`followup_task`**
 
 ```json
@@ -223,7 +229,7 @@ MCP allowlist 例外绕过上限；精确 MCP 工具名须在子代理初始化�
 | `spawn_agent` | `task_name`, `message` | `fork_turns`, `agent_type`, `model`, `thinking` | `{task_name,model,thinking}`；创建调用者的直接子代理，返回接收确认和规范路径，不等待完成。 |
 | `send_message` | `target`, `message` | 无 | `{accepted:true}`；向同树代理（包括 `/root`）持久排入明文消息，可唤醒空闲目标，不打断运行、不等待答复。 |
 | `followup_task` | `target`, `message` | `model`, `thinking` | `{accepted:true,model,thinking}`；给既有非根代理任务，空闲时启动，运行时在安全边界交付，不等待完成。 |
-| `wait_agent` | 无 | `timeout_ms` | `{message,timed_out}`；等待调用者收件箱活动或导入当前运行的用户输入，不返回实际消息正文。 |
+| `wait_agent` | 无 | `targets`, `mode`, `timeout_ms` | `{message,timed_out}`；等待调用者收件箱中的匹配消息，用户输入也可唤醒等待。 |
 | `interrupt_agent` | `target` | 无 | `{previous_status}`；请求打断单个代理当前运行，不递归、不删除、不启动空闲代理。不能打断自己或 `/root`。 |
 | `close_agent` | `target` | 无 | `{accepted:true,target,lifecycle,affected_count}`；永久关闭目标及全部结构后代，只有结构祖先可调用。不能关闭自己、根或兄弟。 |
 | `list_agents` | 无 | `path_prefix`, `include_closed`, `limit`, `cursor` | `{agents,next_cursor?}`；读取当前树可见注册记录，不启动或恢复代理，不返回对话正文。 |
@@ -236,6 +242,8 @@ MCP allowlist 例外绕过上限；精确 MCP 工具名须在子代理初始化�
 | `spawn_agent.fork_turns` | `"all"`；仅允许 `"all"` 或 `"none"`。 |
 | `spawn_agent.agent_type` | 省略时使用默认策略；有角色目录时，仅允许目录中已配置名称。 |
 | `model`, `thinking` | 按下节逐字段解析；没有 `reasoning_effort` 别名。 |
+| `wait_agent.targets` | 非空发送方列表。可用当前分支可见代理的规范路径或调用者相对路径，按完整路径匹配并去重。省略时接受任意发送方。 |
+| `wait_agent.mode` | 默认 `"any"`，任一目标有待收消息即可返回。`"all"` 要求提供 `targets`，每个目标都要有待收消息。 |
 | `wait_agent.timeout_ms` | `120000`；允许 `0`–`3600000` 的整数，小于 `10000` 的值提升至 `10000`。 |
 | `list_agents.path_prefix` | 省略则列出可见树；可用规范路径或调用者相对路径，不带尾部 `/`。 |
 | `list_agents.include_closed` | `false`；设为 `true` 同时包含关闭记录。 |
@@ -327,9 +335,10 @@ assistant/工具调用后缀、父代理系统权威或扩展控制记录。`"no
 同一代理不会并行运行，多条待收消息可在一轮中合并交付。运行中的代理在待处理工具结果之后的
 安全对话边界收到带来源消息，不打断正在执行的工作。
 
-`wait_agent` 不消耗消息、不返回正文、不等待特定子代理的终态。正文随后以单独的带来源
-custom 消息交付到对话，持久上下文收据负责确认。已有待收消息时立即返回；用户输入和
-取消也可能提前结束等待。唤醒只在当前树控制器运行时发生，没有跨进程后台服务。
+`wait_agent` 检查调用者的待收消息。普通进度消息、后续任务和完成通知都参与匹配，已交付的消息不再计入。
+如果目标的结果已进入对话，下一次等待只列出仍需回信的目标。已有待收消息满足条件时立即返回。
+等待期间其他发送方的消息照常入箱。所有正文随后在安全对话边界通过带来源的 custom 消息交付，持久上下文收据负责确认。
+用户输入和取消仍可提前结束等待。唤醒只在当前树控制器运行时发生。
 
 只有独立工作已做完、下一步依赖消息时才等待。实现、审查和测试可能耗时数分钟，
 长任务可用 `timeout_ms:300000`，不要每 10–30 秒反复轮询。超时是等待上限，不是任务期限；
