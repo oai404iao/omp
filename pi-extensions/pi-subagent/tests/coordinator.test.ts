@@ -132,6 +132,64 @@ test("wait wakes on new messages and steered input, aborts cleanly", async t => 
 	assert.match((await f.coordinator.wait(f.caller, 30000, undefined, () => true)).message, /new input/);
 });
 
+test("targeted waits coalesce pending mail by sender and preserve the whole inbox for delivery", { timeout: 10_000 }, async t => {
+	const finish = deferred<string>();
+	const f = await fixture(t, { reply: () => finish.promise });
+	for (const task_name of ["review", "tests"]) {
+		await f.coordinator.spawn(f.caller, { task_name, message: "check changes" });
+	}
+	const reviewer = { ...f.caller, path: "/root/review" };
+	const tool = createAgentTools(f.coordinator, () => f.caller, []).find(tool => tool.name === "wait_agent")!;
+	const targets = ["review", "/root/review", "/root/tests"];
+	const wait = (mode?: "all") => tool.execute("wait", { targets, mode }, undefined, undefined,
+		f.context as Parameters<typeof tool.execute>[4]);
+	f.coordinator.send(f.caller, "/root", "unrelated pending message");
+	const ready: string[] = [];
+	const any = wait().then(() => ready.push("any"));
+	f.coordinator.send(f.caller, "/root", "unrelated arrival");
+	await new Promise<void>(resolve => setImmediate(resolve));
+	assert.equal(ready.length, 0);
+	f.coordinator.send(reviewer, "/root", "review started");
+	await any;
+	const all = wait("all").then(result => { ready.push("all"); return result; });
+	f.coordinator.send(reviewer, "/root", "review update");
+	await new Promise<void>(resolve => setImmediate(resolve));
+	assert.deepEqual(ready, ["any"]);
+	finish.resolve("finished checks");
+	assert.partialDeepStrictEqual((await all).structuredContent, { timed_out: false });
+	await f.idle();
+	assert.partialDeepStrictEqual((await wait("all")).structuredContent, { timed_out: false });
+	assert.deepEqual(f.coordinator.treeStore.mailbox("/root").map(message => message.text),
+		["unrelated pending message", "unrelated arrival", "review started", "review update", "finished checks", "finished checks"]);
+});
+
+test("target filters preserve the deadline, input wake and cancellation", async t => {
+	const finish = deferred<string>();
+	const f = await fixture(t, { reply: () => finish.promise });
+	await f.coordinator.spawn(f.caller, { task_name: "worker", message: "start" });
+	const wait = (signal?: AbortSignal) => f.coordinator.wait(f.caller, 10_000, signal, undefined, { targets: ["worker"] });
+	f.coordinator.send(f.caller, "/root", "other pending mail");
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const timeout = wait();
+	t.mock.timers.tick(9_999);
+	f.coordinator.send(f.caller, "/root", "another arrival");
+	t.mock.timers.tick(1);
+	assert.equal((await timeout).timed_out, true);
+	t.mock.timers.reset();
+	const input = wait();
+	f.coordinator.notifyInput("/root");
+	assert.match((await input).message, /new input/);
+	const abort = new AbortController();
+	const cancelled = wait(abort.signal);
+	abort.abort(new Error("stop waiting"));
+	await assert.rejects(cancelled, /stop waiting/);
+	assert.equal(f.coordinator.treeStore.record("/root/worker").status, "running");
+	assert.throws(() => f.coordinator.wait(f.caller, undefined, undefined, undefined, { targets: ["missing"] }), /unknown agent/);
+	assert.throws(() => f.coordinator.wait(f.caller, undefined, undefined, undefined, { mode: "all" }), /targets/);
+	finish.resolve("done");
+	await f.idle();
+});
+
 test("default wait lasts 120 seconds without cancelling the child; completion wakes a later wait", { timeout: 10_000 }, async t => {
 	const finish = deferred<string>();
 	const f = await fixture(t, { reply: () => finish.promise });

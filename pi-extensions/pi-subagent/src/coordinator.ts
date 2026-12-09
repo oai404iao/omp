@@ -630,23 +630,38 @@ export class SubagentCoordinator implements DashboardSource {
 		};
 	}
 
-	wait(caller: AgentCaller, timeout = DEFAULT_WAIT_AGENT_TIMEOUT_MS, signal?: AbortSignal, hasInput = () => false): Promise<WaitResult> {
+	wait(caller: AgentCaller, timeout = DEFAULT_WAIT_AGENT_TIMEOUT_MS, signal?: AbortSignal, hasInput = () => false,
+		{ targets, mode = "any" }: { targets?: readonly string[]; mode?: "any" | "all" } = {}): Promise<WaitResult> {
 		this.assertOpen();
 		assertAgentOpen(this.treeStore.snapshot, caller.path);
 		checkSignal(signal);
 		if (!Number.isSafeInteger(timeout) || timeout < 0 || timeout > MAX_WAIT_AGENT_TIMEOUT_MS) {
 			throw new Error(`timeout_ms must be an integer between 0 and ${MAX_WAIT_AGENT_TIMEOUT_MS}`);
 		}
+		if (mode !== "any" && mode !== "all") throw new Error('mode must be "any" or "all"');
+		if (targets !== undefined && (!Array.isArray(targets) || !targets.length)) throw new Error("targets must be a nonempty array of agent paths");
+		if (mode === "all" && !targets) throw new Error('mode "all" requires targets');
+		const senders = targets && new Set(targets.map(target => this.resolve(caller, target)));
+		const mailboxReady = () => {
+			const mail = this.pendingMessages(caller.path);
+			if (!senders) return mail.length > 0;
+			if (mode === "any") return mail.some(message => senders.has(message.from));
+			const pendingSenders = new Set(mail.map(message => message.from));
+			for (const sender of senders) if (!pendingSenders.has(sender)) return false;
+			return true;
+		};
+		const timeoutMessage = !senders ? "No new mailbox activity" : mode === "any" ?
+			"No pending mail from any target" : "Pending mail was missing from one or more targets";
 		const milliseconds = Math.max(MIN_WAIT_AGENT_TIMEOUT_MS, timeout);
 		const suffix = timeout < MIN_WAIT_AGENT_TIMEOUT_MS ? " Timeout raised to 10000 ms." : "";
 		const result = (reason: "mailbox" | "input" | "timeout"): WaitResult => ({
 			message: (reason === "mailbox" ? "Mailbox activity available." :
 				reason === "input" ? "Wait interrupted by new input." :
-					"No new mailbox activity before the wait deadline. This timeout does not cancel agents or indicate task failure.") + suffix,
+					`${timeoutMessage} before the wait deadline. This timeout does not cancel agents or indicate task failure.`) + suffix,
 			timed_out: reason === "timeout",
 		});
 		this.reconcile(caller.path, caller.sessionManager);
-		if (this.pendingMessages(caller.path).length) return Promise.resolve(result("mailbox"));
+		if (mailboxReady()) return Promise.resolve(result("mailbox"));
 		if (hasInput()) return Promise.resolve(result("input"));
 		return new Promise((resolve, reject) => {
 			let timer: ReturnType<typeof setTimeout>;
@@ -658,10 +673,14 @@ export class SubagentCoordinator implements DashboardSource {
 				listeners.delete(wake);
 				if (!listeners.size) this.waiters.delete(caller.path);
 			};
-			const wake = (reason: "mailbox" | "input" | "shutdown") => {
+			const finish = (reason: "mailbox" | "input" | "shutdown") => {
 				cleanup();
 				if (reason === "shutdown") reject(new Error("agent wait interrupted"));
 				else resolve(result(reason));
+			};
+			const wake = (reason: "mailbox" | "input" | "shutdown") => {
+				if (reason === "mailbox" && senders && !mailboxReady()) return;
+				finish(reason);
 			};
 			const abort = () => { cleanup(); reject(signal?.reason ?? new Error("agent wait aborted")); };
 			listeners.add(wake);
@@ -669,7 +688,7 @@ export class SubagentCoordinator implements DashboardSource {
 			signal?.addEventListener("abort", abort, { once: true });
 			// Subscribe then recheck: activity between the initial check and subscription cannot be lost.
 			if (signal?.aborted) abort();
-			else if (this.pendingMessages(caller.path).length) wake("mailbox");
+			else if (mailboxReady()) finish("mailbox");
 			else if (hasInput()) wake("input");
 		});
 	}
