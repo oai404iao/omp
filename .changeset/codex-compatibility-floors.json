@@ -1,15 +1,15 @@
 {
   "@oai404iao/pi-codex-core": {
-    "@oai404iao/pi-codex-runtime": "^4.0.0"
+    "@oai404iao/pi-codex-runtime": "^3.2.0"
   },
   "@oai404iao/pi-codex-tools": {
-    "@oai404iao/pi-codex-runtime": "^4.0.0"
+    "@oai404iao/pi-codex-runtime": "^3.2.0"
   },
   "@oai404iao/pi-subagent": {
-    "@oai404iao/pi-codex-runtime": "^4.0.0"
+    "@oai404iao/pi-codex-runtime": "^3.2.0"
   },
   "@oai404iao/pi-codex-minimal-tools": {
-    "@oai404iao/pi-codex-core": "^4.0.0",
+    "@oai404iao/pi-codex-core": "^3.2.0",
     "@oai404iao/pi-codex-tools": "^0.3.0"
   },
   "@oai404iao/pi-codex-imagegen": {

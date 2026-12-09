@@ -8,7 +8,7 @@ export type { ToolProtocol, ToolProtocolSnapshot } from "./tool-protocol.js";
 
 export const CODEX_BROKER_CHANNEL = "@oai404iao/pi-codex:broker";
 export const CODEX_RUNTIME_VERSION: string = createRequire(import.meta.url)("../package.json").version;
-const ABI = 3;
+const ABI = 4;
 const CACHE = Symbol.for("@oai404iao/pi-codex/broker/v1");
 
 export interface ResponsesEngineCapability {

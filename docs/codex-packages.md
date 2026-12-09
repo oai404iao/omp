@@ -125,7 +125,7 @@ Standard/Lite、可选 Codex request 增强、SSE/WS/auto、Pi/native 压缩互�
 API wrapper 和模块路径可以不同；一个服务只认领一次 package ownership，合作包不会重复安装
 provider、工具、命令、renderer 或身份 hooks。
 
-ABI v3 以协议、必需能力和兼容版本线握手，不要求两个稳定 runtime 的 patch 或 minor 相同。
+ABI v4 使用同一套 `service_tier` 会话状态。握手要求协议和 ABI 一致，且两个稳定 runtime 属于同一主版本。
 旧 ABI 的实际发布版本不会因为新包的 npm 范围而获得混装能力；迁移时需更新仍使用旧握手的入口。
 发现 channel 与 cache key 保持稳定以检测旧 ABI，而不是建立平行 broker。
 仅支持新 broker-enabled bundle 与兼容能力版本重复安装；旧单体工厂不参与握手。

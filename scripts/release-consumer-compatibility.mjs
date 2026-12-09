@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import semver from "semver";
 import { acquireArtifacts, recheckArtifacts } from "./release-consumer-artifacts.mjs";
 import { latestConsumerEntries } from "./release-consumer-compatibility-history.mjs";
 import { installConsumers } from "./release-consumer-install.mjs";
@@ -14,6 +15,16 @@ const edges = manifest => ({ ...manifest.dependencies, ...manifest.optionalDepen
 const short = name => name.split("/").at(-1);
 export const artifactIdentity = ({ name, version, sourceCommit, integrity }) => ({ name, version, sourceCommit, integrity });
 
+function reverseCompatibilityStatus(version, range) {
+  if (!satisfiesWorkspaceDependency(version, range)) return "outside-declared-range";
+  if (isWorkspaceRange(range)) {
+    const candidate = semver.parse(version);
+    const floor = semver.parse(range.slice(1));
+    if (candidate.major !== floor.major || candidate.minor !== floor.minor) return "outside-compatibility-line";
+  }
+  return "installed";
+}
+
 export function compatibilityCases(candidates, manifests, latest, entries) {
   const cases = [];
   for (const candidate of candidates.filter(c => c.mode === "publish")) {
@@ -21,13 +32,13 @@ export function compatibilityCases(candidates, manifests, latest, entries) {
     const floors = Object.fromEntries(Object.entries(edges(manifests.get(name)))
       .filter(([dep, range]) => entries.some(e => e.name === dep) && isWorkspaceRange(range))
       .map(([dep, range]) => [dep, range.slice(1)]));
-    if (Object.keys(floors).length) cases.push({ label: `floor-${short(name)}`, subject: name, requested: name, floors });
+    if (Object.keys(floors).length) cases.push({ label: `floor-${short(name)}`, subject: name, requested: name, floors, status: "installed" });
     for (const [consumer, { manifest }] of latest) {
       const range = edges(manifest)[name];
       if (consumer === name || range === undefined) continue;
       if (!isWorkspaceRange(range) && !satisfiesWorkspaceDependency(range, range)) throw new Error(`Unsupported historical declaration: ${consumer} -> ${name}@${range}`);
       cases.push({ label: `published-${short(consumer)}-with-${short(name)}`, subject: name, requested: consumer,
-        range, excluded: !satisfiesWorkspaceDependency(version, range) });
+        range, status: reverseCompatibilityStatus(version, range) });
     }
   }
   return cases;
@@ -48,8 +59,8 @@ export async function verifyCompatibility({ candidates, manifests, artifacts, lo
   const checks = [];
   for (const plan of compatibilityCases(candidates, manifests, latest, entries)) {
     const { label, subject, requested, floors } = plan;
-    if (plan.excluded) {
-      checks.push({ ...plan, status: "outside-declared-range" });
+    if (plan.status !== "installed") {
+      checks.push(plan);
       continue;
     }
     let group;
@@ -83,7 +94,7 @@ export async function verifyCompatibility({ candidates, manifests, artifacts, lo
       installConsumers(selected, sources, files, lock, dir, runner, [{ label: "consumer", requested: [requested], included }]);
       recheckArtifacts(selected, sources, files);
     }
-    checks.push({ ...plan, status: "installed", artifacts: group.map(x => artifactIdentity(x.candidate)) });
+    checks.push({ ...plan, artifacts: group.map(x => artifactIdentity(x.candidate)) });
   }
   return { latest: [...latest.values()].map(x => artifactIdentity(x.candidate)), checks };
 }

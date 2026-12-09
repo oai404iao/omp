@@ -62,7 +62,7 @@ const requireMarker = marker => `import { marker } from '${library}'; export def
 
 test("new package alone really loads the latest admitting published optional consumer, not a checkout replacement or an old exact pin", async t => {
   const f = fixture(t);
-  const candidate = f.pack(lib("1.2.0"), 'export const marker = "new";', "publish");
+  const candidate = f.pack(lib("1.0.1"), 'export const marker = "new";', "publish");
   f.pack(consumer("1.4.0"), requireMarker("new"), "verify");
   f.pack({ ...consumer("1.0.0"), name: pinned, optionalDependencies: { [library]: "1.0.0" } }, 'throw new Error("never override an old pin")', "verify");
   const { checks } = await f.verify([candidate], { [extension]: "1.4.0", [pinned]: "1.0.0" });
@@ -72,9 +72,19 @@ test("new package alone really loads the latest admitting published optional con
   assert.equal(checks.find(c => c.requested === pinned).status, "outside-declared-range");
 });
 
+test("later minors admitted by a published consumer are recorded without installing it", async t => {
+  const f = fixture(t);
+  const candidate = f.pack(lib("1.2.0"), 'export const marker = "new";', "publish");
+  const historical = f.pack(consumer("1.4.0"), 'throw new Error("must not load across minor lines");', "verify");
+  const { checks, latest } = await f.verify([candidate], { [extension]: "1.4.0" });
+  assert.equal(latest[0].integrity, historical.file.integrity);
+  assert.deepEqual(checks, [{ label: "published-extension-with-library", subject: library, requested: extension,
+    range: "^1.0.0", status: "outside-compatibility-line" }]);
+});
+
 test("a published consumer can resolve a different admitted transitive dependency than the candidate's base install", async t => {
   const f = fixture(t), abi = "@oai404iao/abi", shim = "@oai404iao/shim";
-  const candidate = f.pack({ ...lib("1.2.0"), dependencies: { [abi]: "^3.0.0" } }, `export { marker } from '${abi}';`, "publish");
+  const candidate = f.pack({ ...lib("1.0.1"), dependencies: { [abi]: "^3.0.0" } }, `export { marker } from '${abi}';`, "publish");
   const selected = f.pack({ ...lib("3.1.5"), name: abi }, 'export const marker = "recent";', "verify");
   const old = f.pack({ ...lib("3.0.0"), name: abi }, 'export const marker = "historical";', "verify");
   f.pack({ name: shim, version: "1.0.0", dependencies: { [abi]: "3.0.0" } }, "", "verify");
@@ -87,7 +97,7 @@ test("a published consumer can resolve a different admitted transitive dependenc
 
 test("an authorized but not yet published transitive minimum can participate in the installed migration batch", async t => {
   const f = fixture(t), abi = "@oai404iao/abi";
-  const candidate = f.pack({ ...lib("1.2.0"), dependencies: { [abi]: "^3.2.0" } }, `export { marker } from '${abi}';`, "publish");
+  const candidate = f.pack({ ...lib("1.0.1"), dependencies: { [abi]: "^3.2.0" } }, `export { marker } from '${abi}';`, "publish");
   const pending = f.pack({ ...lib("3.2.0"), name: abi }, 'export const marker = "pending";', "publish");
   f.pack(consumer("1.4.0"), requireMarker("pending"), "verify");
   const { checks } = await f.verify([candidate, pending], { [extension]: "1.4.0" });
