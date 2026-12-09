@@ -94,7 +94,7 @@ for (const inlineFirst of [false, true]) {
   previous = broker;
 }
 
-const stop = bus.on(a.runtime.CODEX_BROKER_CHANNEL, request => request.accept({ ...previous, closed: false, version: 2 }));
+const stop = bus.on(a.runtime.CODEX_BROKER_CHANNEL, request => request.accept({ ...previous, closed: false, version: 3 }));
 try {
   for (const factory of [a.runtime.ensureCodexServices, b.inline.createCodexSubagentInlineExtension().factory]) {
     const host = createExtensionRuntime();

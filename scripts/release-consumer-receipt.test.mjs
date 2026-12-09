@@ -66,3 +66,51 @@ test("receipt consumer coverage requires unique complete standalone and combined
     assert.throws(verify);
   }
 });
+
+test("receipt binds reverse install evidence and both exclusion reasons to immutable consumer ranges", t => {
+  const parent = join(homedir(), ".local/state/agents/tmp"); mkdirSync(parent, { recursive: true });
+  const directory = mkdtempSync(join(parent, "release-receipt-compatibility-test-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const manifestPath = join(directory, "manifest.json"), receiptPath = join(directory, "consumer-verification.json");
+  const sourceCommit = "a".repeat(40), library = "@oai404iao/library";
+  const artifact = (name, version) => ({ name, version, sourceCommit, integrity: digest(Buffer.from(name)) });
+  const candidate = { ...artifact(library, "1.2.1"), mode: "publish", filename: "library.tgz" };
+  writeFileSync(join(directory, candidate.filename), library);
+  const manifest = { schemaVersion: 2, commit: sourceCommit, requestedPackages: [library], candidates: [candidate] };
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+
+  const receipts = [
+    ["same-line", "^1.2.0", "installed"],
+    ["earlier-line", "^1.0.0", "outside-compatibility-line"],
+    ["out-of-range", "^2.0.0", "outside-declared-range"],
+    ["exact", "1.2.1", "installed"],
+  ];
+  const latest = receipts.map(([name]) => artifact(`@oai404iao/${name}`, "1.0.0"));
+  const historical = new Map(latest.map((identity, i) => [identity.name, { ...identity, dependencies: { [library]: receipts[i][1] } }]));
+  const entry = ({ name }) => ({ name, releaseStatus: "publishable" });
+  const good = { schemaVersion: 2, commit: manifest.commit, manifestIntegrity: digest(readFileSync(manifestPath)),
+    requestedPackages: manifest.requestedPackages, artifacts: [candidate],
+    consumers: [{ label: "library", requested: [library], included: [library] }],
+    compatibility: { latest, checks: receipts.map(([name, range, status], i) => ({
+      label: `published-${name}-with-library`, subject: library, requested: latest[i].name, range, status,
+      ...(status === "installed" ? { artifacts: [artifact(library, candidate.version), latest[i]] } : {}),
+    })) } };
+  const verify = () => verifyConsumerReceipt(manifestPath, receiptPath, { entries: [candidate, ...latest].map(entry),
+    source: id => historical.get(id.name) ?? candidate, inventory: () => latest.map(entry) });
+  writeFileSync(receiptPath, JSON.stringify(good));
+  assert.deepEqual(verify(), good);
+
+  for (const mutate of [
+    checks => checks[0].status = "outside-compatibility-line",
+    checks => delete checks[0].artifacts,
+    checks => checks[1].status = "outside-declared-range",
+    checks => checks[1].range = "^1.2.0",
+    checks => checks[1].artifacts = [],
+    checks => checks[2].status = "outside-compatibility-line",
+    checks => checks[3].status = "outside-compatibility-line",
+  ]) {
+    const bad = structuredClone(good); mutate(bad.compatibility.checks);
+    writeFileSync(receiptPath, JSON.stringify(bad));
+    assert.throws(verify);
+  }
+});

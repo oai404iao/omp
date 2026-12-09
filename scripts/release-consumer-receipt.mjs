@@ -66,12 +66,12 @@ function verifyCompatibilityCoverage(evidence, { candidates, commit }, entries, 
   const plans = compatibilityCases(candidates, manifests, latest, entries);
   assert.equal(evidence.checks.length, plans.length);
   for (const plan of plans) {
-    const { artifacts, status, ...recorded } = evidence.checks.find(c => c.label === plan.label) ?? {};
+    const { artifacts, ...recorded } = evidence.checks.find(c => c.label === plan.label) ?? {};
     assert.deepEqual(recorded, plan, `missing or invalid compatibility case ${plan.label}`);
-    if (plan.excluded) {
-      assert.equal(status, "outside-declared-range"); assert.equal(artifacts, undefined); continue;
+    if (plan.status !== "installed") {
+      assert.equal(artifacts, undefined);
+      continue;
     }
-    assert.equal(status, "installed");
     const group = new Map(artifacts.map(id => [id.name, inspect(id)]));
     assert.deepEqual(group.get(plan.subject)?.candidate, artifactIdentity(candidates.find(c => c.name === plan.subject)));
     for (const [name, floor] of Object.entries(plan.floors ?? {})) assert.equal(group.get(name)?.candidate.version, floor);

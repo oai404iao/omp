@@ -183,7 +183,10 @@ pnpm run release:verify-installations release-artifacts/manifest.json
 
 - **新消费者 + 最低依赖**：安装内部直接依赖范围的精确下限（同批尚未发布的依赖使用同批的已验制品）。
 - **已发布消费者 + 新依赖**：从 release SHA 可达的 manifest 历史限定可能受影响的工作区，再读取其 npm `latest` 的真实契约。
-  该版本声明支持新依赖就实际安装和加载；旧精确 pin 或排除预发布的范围如实记录为不支持，不用 overrides 伪造兼容。
+  patch 版本须保持同一 `major.minor` 系列的兼容性，minor 版本允许破坏性变更。满足 npm 范围且与 caret 下限处于同一
+  `major.minor` 系列的依赖必须实际安装和加载，匹配精确版本声明的依赖也必须验证。超出 npm 声明范围时记录
+  `outside-declared-range`。npm 范围允许但属于后续 minor 系列时记录 `outside-compatibility-line`。
+  这些状态只影响反向安装检查，npm 解析与最低依赖验证仍使用声明的范围。
 
 `consumer-verification.json` 将 manifest、source commits、artifact hashes 与消费者绑定。
 结束时再检查制品字节；上传和受保护 job 都验证 receipt 与待发 tarball hash。
