@@ -1,5 +1,23 @@
 # @oai404iao/pi-codex-runtime
 
+## 4.0.0
+
+### Major Changes
+
+- 7925c8a: Move `config.json` and `models.json` from `extensions/pi-codex-minimal-tools/` to `extensions/pi-codex/` under your Pi agent directory. The runtime no longer reads the old directory. Remove the nine obsolete settings listed in the configuration guide and delete `responses.endpoint`. Pi's model `api` now determines the protocol.
+  
+  Upgrade runtime, core and tools together for broker ABI v5. Use the shared native `/codex` menu instead of `/codex-minimal-tools` and `/codex-minimal-tools:doctor`. The menu saves only overrides and updates active tools in the current session. The web search and image generation guides now point to `/codex`.
+
+### Minor Changes
+
+- a14db72: The `/codex` home screen now shows a compact status summary. Settings have clearer labels and descriptions, and advanced settings and diagnostics are grouped by function.
+  
+  Type to filter models and parent models as you go. Both lists prioritize choices relevant to the current task. Press Ctrl+S to review and save changes, or Esc twice to discard them.
+
+### Patch Changes
+
+- c36b316: Document how to load core and tools together in place of the retired bundle. Update diagnostics and schema labels while keeping existing configuration paths and commands.
+
 ## 3.2.0
 
 ### Minor Changes

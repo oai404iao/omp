@@ -1,5 +1,11 @@
 # @oai404iao/pi-subagent
 
+## 1.6.1
+
+### Patch Changes
+
+- 2214f38: Use the optional Codex Runtime 4 integration so subagents share the new Codex configuration and broker ABI v5.
+
 ## 1.6.0
 
 ### Minor Changes
