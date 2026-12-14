@@ -1,5 +1,12 @@
 # @oai404iao/pi-codex-core
 
+## 3.2.1
+
+### Patch Changes
+
+- b2b17f0: Open Pi's native session tier picker with `/service_tier` instead of typing a tier argument. The picker highlights the current tier. Press Enter to confirm or Esc to cancel.
+- c36b316: Document how to load core and tools together in place of the retired bundle. Update diagnostics and schema labels while keeping existing configuration paths and commands.
+
 ## 3.2.0
 
 ### Minor Changes

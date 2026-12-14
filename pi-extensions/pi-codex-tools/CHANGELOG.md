@@ -1,5 +1,12 @@
 # @oai404iao/pi-codex-tools
 
+## 0.3.1
+
+### Patch Changes
+
+- c36b316: Document how to load core and tools together in place of the retired bundle. Update diagnostics and schema labels while keeping existing configuration paths and commands.
+- 75dbed5: Prefer `apply_patch` for targeted edits and small new files while keeping shell commands and scripts available for bulk or generated changes.
+
 ## 0.3.0
 
 ### Minor Changes
