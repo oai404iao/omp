@@ -2,8 +2,8 @@
 "@oai404iao/pi-codex-runtime": major
 "@oai404iao/pi-codex-core": major
 "@oai404iao/pi-codex-tools": minor
-"@oai404iao/pi-codex-web-search": patch
-"@oai404iao/pi-codex-imagegen": patch
+"@oai404iao/pi-codex-web-search": minor
+"@oai404iao/pi-codex-imagegen": minor
 ---
 
 Move `config.json` and `models.json` from `extensions/pi-codex-minimal-tools/` to `extensions/pi-codex/` under your Pi agent directory. The runtime no longer reads the old directory. Remove the nine obsolete settings listed in the configuration guide and delete `responses.endpoint`. Pi's model `api` now determines the protocol.
