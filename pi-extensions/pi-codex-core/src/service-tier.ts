@@ -27,7 +27,7 @@ function readStatus(ctx: ExtensionContext) {
 	return { settings, message };
 }
 
-function syncStatus(ctx: ExtensionContext, report = false): void {
+export function syncServiceTierStatus(ctx: ExtensionContext, report = false): void {
 	const { settings, message } = readStatus(ctx);
 	ctx.ui?.setStatus?.(STATUS_KEY, settings.providerShimActive ? settings.service_tier ?? undefined : undefined);
 	if (report) ctx.ui.notify(message, "info");
@@ -50,11 +50,11 @@ export function registerServiceTier(pi: ExtensionAPI): void {
 				ctx.ui.notify(`Failed to update service tier: ${error instanceof Error ? error.message : String(error)}`, "error");
 				return;
 			}
-			syncStatus(ctx, true);
+			syncServiceTierStatus(ctx, true);
 		},
 	});
-	pi.on("session_start", (_event, ctx) => syncStatus(ctx));
-	pi.on("model_select", (_event, ctx) => syncStatus(ctx));
-	pi.on("session_tree", (_event, ctx) => syncStatus(ctx));
+	pi.on("session_start", (_event, ctx) => syncServiceTierStatus(ctx));
+	pi.on("model_select", (_event, ctx) => syncServiceTierStatus(ctx));
+	pi.on("session_tree", (_event, ctx) => syncServiceTierStatus(ctx));
 	pi.on("session_shutdown", (_event, ctx) => ctx.ui?.setStatus?.(STATUS_KEY, undefined));
 }

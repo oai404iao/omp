@@ -25,13 +25,13 @@ pi install /absolute/path/to/omp/pi-extensions/pi-codex-core
 
 重启 Pi 或执行 `/reload`。本地路径不会复制包，也不会替你安装工作区依赖。注册表预发行版可用 `pi install npm:@oai404iao/pi-codex-core@next`，但它与本工作树不一定相同；源码修改不会自动发布。
 
-core 只依赖共享 runtime 和传输库，不依赖 tools 或兼容外观包。兼容的重复安装通过 broker 去重；runtime 的 broker ABI 或能力不兼容时明确报错。不要与不支持 broker 的旧单体混装。
+core 只依赖共享 runtime 和传输库，不依赖 tools 或兼容外观包。兼容的重复安装通过 broker 去重；各入口需兼容 broker ABI v5。不要与不支持 broker 的旧单体混装。
 
 ## 开始使用
 
 1. 在 Pi 执行 `/login openai`，选择 API key 或 ChatGPT OAuth。
 2. 通过 `/model` 选择 Pi 已有且有明确 profile 的模型。
-3. 用 `/codex-minimal-tools` 查看实际 profile、传输与能力；有异常时运行 doctor。
+3. 用 `/codex` 配置模型和全局设置，用 `/codex doctor` 检查实际 profile、传输与能力。
 
 插件不注册替代模型，也不根据模型名猜能力。未知/禁用 profile 使用 Pi 原生实现。`openai` 是维护中的 OpenAI provider；`openai-codex` 只是冻结的弃用兼容入口，每会话提示一次迁移，不自动搬运凭据或改写会话。
 
@@ -39,16 +39,16 @@ core 只依赖共享 runtime 和传输库，不依赖 tools 或兼容外观包�
 
 | 命令 | 用途 |
 | --- | --- |
-| `/codex-minimal-tools` | 当前模型、配置路径、profile 哈希、有效能力和 active 工具状态 |
-| `/codex-minimal-tools:doctor` | 配置/目录诊断及认证状态；`/codex-minimal-tools doctor` 为同义用法 |
+| `/codex` | 编辑全局设置、模型 `enabled` 和 `extends`，查看高级配置与诊断 |
+| `/codex doctor` 或 `/codex status` | 查看配置路径、诊断、认证状态、模型 profile 哈希和活动工具 |
 | `/service_tier` | 打开档位选择器，默认选中当前档位。用 ↑↓ 选择，Enter 确认，Esc 取消 |
 | `/compact` | Pi 原生命令；压缩由当前 profile 与 checkpoint 状态决定 |
 
-命令沿用旧组合包名称，并不意味着 core 同时安装工具。`/image-gen` 属于 tools。
+各功能包共享 `/codex`。确认保存后，当前会话的下次请求使用新设置，无需 `/reload`。`/image-gen` 属于 tools。
 
 ### 服务档位
 
-`config.json` 中的 `service_tier` 设定新会话的档位。省略或设为 `null` 时，请求省略该字段。选择器提供 `auto`、`default`、`flex`、`priority`、`ultrafast` 和 `unset`。`unset` 省略请求字段，`auto` 和 `default` 会发送对应值。
+`/codex` 修改 `config.json` 中的 `service_tier` 默认值，不会清除当前会话已有的覆盖。省略或设为 `null` 时，请求省略该字段。选择器提供 `auto`、`default`、`flex`、`priority`、`ultrafast` 和 `unset`。`unset` 省略请求字段，`auto` 和 `default` 会发送对应值。
 
 `/service_tier` 只保存当前会话的选择，支持 resume、`/reload`、分支、fork 和 clone。子代理的每次新请求都跟随主代理当前的档位。扩展在启用的 Responses shim 中发送档位，实际可用性由服务端按模型、端点和账号决定。
 
@@ -57,8 +57,8 @@ core 只依赖共享 runtime 和传输库，不依赖 tools 或兼容外观包�
 core 和其他 Codex 包共用：
 
 ```text
-<agentDir>/extensions/pi-codex-minimal-tools/config.json
-<agentDir>/extensions/pi-codex-minimal-tools/models.json
+<agentDir>/extensions/pi-codex/config.json
+<agentDir>/extensions/pi-codex/models.json
 ```
 
 agent 目录规则、全部字段及迁移表见 [runtime 配置说明](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-runtime#configuration)。不要另建 `pi-codex-core` 配置目录。Pi 自己的 `models.json` 才定义 provider 的 API、base URL、认证和真实模型。
@@ -67,9 +67,9 @@ agent 目录规则、全部字段及迁移表见 [runtime 配置说明](https://
 
 | 字段 | 默认值 | 作用 |
 | --- | --- | --- |
-| `enabled` | `true` | 是否启用引擎与压缩；诊断和 `/service_tier` 命令仍保留 |
+| `enabled` | `true` | 是否启用引擎与压缩；仍可用 `/codex` 和 `/service_tier` |
 | `webSocketEnabled` | `true` | `false` 强制 SSE 并禁用全部 WS 预热，不改模型 profile |
-| `service_tier` | `null` | 新会话的 Responses 服务档位 |
+| `service_tier` | `null` | 未设置会话覆盖时的 Responses 默认档位 |
 | `codexRequestExtensions` | `true` | 可选 Codex 身份/元数据，不控制格式、传输或原生压缩 |
 | `endpoint_config` | `[]` | 按 Pi 认证解析后的 provider/base URL 声明允许的模式、传输和能力 |
 

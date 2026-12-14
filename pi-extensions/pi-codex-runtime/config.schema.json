@@ -52,7 +52,7 @@
     },
     "enabled": {
       "type": "boolean",
-      "description": "Enable this package's tools, provider shim, compaction hooks, and commands.",
+      "description": "Enable Codex tools, provider shim and compaction hooks. The /codex command stays available.",
       "default": true
     },
     "glyphStyle": {
@@ -73,7 +73,7 @@
     },
     "service_tier": {
       "enum": [null, "auto", "default", "flex", "priority", "ultrafast"],
-      "description": "Service tier default for new sessions. null omits service_tier from requests. /service_tier changes the current session, and subagents follow the main agent.",
+      "description": "Service tier default for sessions without an override. null omits service_tier from requests. /service_tier changes the current session, and subagents follow the main agent.",
       "default": null
     },
     "applyPatch": {

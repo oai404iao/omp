@@ -9,7 +9,7 @@ import { installCodexIdentityLifecycle } from "./codex-identity-extension.js";
 import { loadModelSettings } from "./model-catalog/runtime.js";
 import { loadSettings, settingsDiagnostics } from "./settings.js";
 import { clearEndpointFailures, knownEndpointModel, watchEndpointFailures } from "./endpoint-state.js";
-import { installServiceTierLifecycle } from "./service-tier-state.js";
+import { installServiceTierLifecycle, syncDefaultServiceTier } from "./service-tier-state.js";
 
 export function ownsRegisteredTool(pi: ExtensionAPI, broker: CodexBroker, name: "apply_patch" | "web_search" | "image_generation"): boolean {
 	if (!broker.tools.get(name)?.registered) return false;
@@ -73,14 +73,13 @@ export function ensureCodexServices(pi: ExtensionAPI): CodexBroker {
 	let watchedSession: string | undefined;
 	let stopWatching: (() => void) | undefined;
 	let syncing = false;
-	const sync = (ctx: ExtensionContext, quiet = false) => {
+	const sync = (ctx: ExtensionContext, quiet = false, current = pi.getActiveTools?.() ?? []) => {
 		if (syncing) return;
 		syncing = true;
 		try {
 		const settings = loadSettings(ctx.cwd);
 		const available = settings.enabled && hasConfiguredModelsLoaded(ctx, settings);
 		if (available) enableDefinitions(broker);
-		const current = pi.getActiveTools?.() ?? [];
 		const active = new Set(current);
 		const sessionId = ctx.sessionManager?.getSessionId?.();
 		const requestModel = knownEndpointModel(ctx.model ?? {}, sessionId);
@@ -131,6 +130,11 @@ export function ensureCodexServices(pi: ExtensionAPI): CodexBroker {
 		if (next.join("\0") !== (pi.getActiveTools?.() ?? []).join("\0")) pi.setActiveTools(next);
 		} finally { syncing = false; }
 	};
+	broker.registerSync(sync);
+	broker.onConfigChange("activation", ctx => {
+		warned.clear();
+		syncDefaultServiceTier(pi, ctx.sessionManager?.getSessionId?.());
+	});
 	pi.on("session_start", (_event, ctx) => {
 		stopWatching?.();
 		if (watchedSession) clearEndpointFailures(watchedSession);

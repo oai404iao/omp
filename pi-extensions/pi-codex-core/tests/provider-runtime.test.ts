@@ -89,7 +89,7 @@ for (const api of ["openai-responses", "openai-codex-responses"] as const) {
 
 for (const transport of ["sse", "websocket"] as const) {
 	test(`${transport} runtime works without presentation, preserving images without file writes or renderers`, async () => {
-		await withCodexSettings({ openaiTransport: transport, openaiWebSocketPrewarm: false }, async cwd => {
+		await withCodexSettings({ models: [{ id: "openai/gpt-5.5", responses: { transport, websocketPrewarm: false } }] }, async cwd => {
 			const server = transport === "websocket" ? await startWebSocketServer([() => events]) : undefined;
 			try {
 				if (transport === "sse") globalThis.fetch = async () => sseResponse();

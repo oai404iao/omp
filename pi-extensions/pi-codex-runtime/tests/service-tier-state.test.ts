@@ -93,7 +93,7 @@ test("new sessions snapshot the configured default without rewriting config", t 
 	runtime.start();
 	assert.equal(value(session), "priority");
 	assert.deepEqual(savedStates(session).map(entry => entry.data), [
-		{ version: 1, sessionId: session.getSessionId(), tier: "priority" },
+		{ version: 1, sessionId: session.getSessionId(), tier: "priority", followsDefault: true },
 	]);
 	assert.equal(readFileSync(config.path, "utf8"), before);
 

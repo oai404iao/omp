@@ -3,7 +3,7 @@ import test from "node:test";
 import core from "@oai404iao/pi-codex-core";
 import tools from "@oai404iao/pi-codex-tools";
 import imagegen from "@oai404iao/pi-codex-imagegen";
-import { compositionModel, createCompositionHost, withCompositionDirectory, writeCompositionConfig } from "./support/composition-host.js";
+import { compositionModel, createCompositionHost, withCompositionDirectory, writeCompositionConfig, writeCompositionModels } from "./support/composition-host.js";
 
 const completed = () => new Response(`data: ${JSON.stringify({
 	type: "response.completed", response: { id: "fixture", status: "completed", output: [
@@ -22,9 +22,9 @@ for (const responsesMode of ["standard", "lite"]) for (const codexRequestExtensi
 test(`core+tools ${responsesMode}, wire=${codexRequestExtensions}, compaction=${compactionMode} keeps independent protocol signals without images`, t =>
 	withCompositionDirectory(async cwd => {
 		writeCompositionConfig(cwd, {
-			codexRequestExtensions, compactionMode, webSocketEnabled: false, imageGeneration: false,
-			requestProfile: { responsesMode, patchTransport: "custom" },
+			codexRequestExtensions, webSocketEnabled: false, imageGeneration: false,
 		});
+		writeCompositionModels(cwd, [{ id: "openai/gpt-5.6-sol", responses: { mode: responsesMode }, compaction: compactionMode }]);
 		const host = createCompositionHost(cwd);
 		core(host.api()); tools(host.api());
 		let requests = 0;

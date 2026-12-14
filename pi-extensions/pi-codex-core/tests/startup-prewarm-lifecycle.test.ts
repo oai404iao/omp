@@ -21,7 +21,7 @@ afterEach(() => {
 
 for (const name of ["codemode", "tool_search"]) {
 	test(`${name} suppresses speculative prewarm before auth`, async () => {
-		await withCodexSettings({ openaiTransport: "websocket", openaiWebSocketPrewarm: true }, async () => {
+		await withCodexSettings({ models: [{ id: "openai/gpt-5.5", responses: { transport: "websocket" } }] }, async () => {
 			const lifecycle = createStartupPrewarmLifecycle({ ...pi, getActiveTools: () => [name, "read"] });
 			const ctx = eventContext();
 			let calls = 0;
@@ -36,7 +36,7 @@ for (const name of ["codemode", "tool_search"]) {
 }
 
 test("activating codemode while auth is pending prevents a stale prewarm request", async () => {
-	await withCodexSettings({ openaiTransport: "websocket", openaiWebSocketPrewarm: true }, async () => {
+	await withCodexSettings({ models: [{ id: "openai/gpt-5.5", responses: { transport: "websocket" } }] }, async () => {
 		const server = await startWebSocketServer([]);
 		let active = ["read"];
 		const lifecycle = createStartupPrewarmLifecycle({ ...pi, getActiveTools: () => active });
@@ -57,7 +57,7 @@ test("activating codemode while auth is pending prevents a stale prewarm request
 });
 
 test("reset detaches pending auth and prevents an old generation from opening sockets", async () => {
-	await withCodexSettings({ openaiTransport: "websocket", openaiWebSocketPrewarm: true }, async () => {
+	await withCodexSettings({ models: [{ id: "openai/gpt-5.5", responses: { transport: "websocket" } }] }, async () => {
 		const server = await startWebSocketServer([]);
 		const lifecycle = createStartupPrewarmLifecycle(pi);
 		try {
@@ -95,7 +95,7 @@ test("reset detaches pending auth and prevents an old generation from opening so
 });
 
 test("late auth rejection is consumed after the prewarm task has been cancelled", async () => {
-	await withCodexSettings({ openaiTransport: "websocket", openaiWebSocketPrewarm: true }, async () => {
+	await withCodexSettings({ models: [{ id: "openai/gpt-5.5", responses: { transport: "websocket" } }] }, async () => {
 		const lifecycle = createStartupPrewarmLifecycle(pi);
 		const auth = deferred<Auth>();
 		const ctx = eventContext();
@@ -113,7 +113,7 @@ test("late auth rejection is consumed after the prewarm task has been cancelled"
 });
 
 test("speculative auth failures settle the task rather than leaking a rejection or setting fallback", async () => {
-	await withCodexSettings({ openaiTransport: "auto", openaiWebSocketPrewarm: true }, async () => {
+	await withCodexSettings({}, async () => {
 		const lifecycle = createStartupPrewarmLifecycle(pi);
 		const ctx = eventContext();
 		ctx.modelRegistry.getApiKeyAndHeaders = async () => { throw new Error("auth unavailable"); };
@@ -131,7 +131,7 @@ test("speculative auth failures settle the task rather than leaking a rejection 
 });
 
 for (const codexRequestExtensions of [true, false]) test(`ready prewarm remains one-shot with isolated ownership (wire=${codexRequestExtensions})`, async () => {
-	await withCodexSettings({ codexRequestExtensions, openaiTransport: "websocket", openaiWebSocketPrewarm: true }, async () => {
+	await withCodexSettings({ codexRequestExtensions, models: [{ id: "openai/gpt-5.5", responses: { transport: "websocket" } }] }, async () => {
 		const server = await startWebSocketServer([() => successEvents("resp_prewarm")]);
 		const first = createStartupPrewarmLifecycle(pi);
 		const second = createStartupPrewarmLifecycle(pi);
@@ -168,7 +168,7 @@ for (const codexRequestExtensions of [true, false]) test(`ready prewarm remains 
 });
 
 for (const [name, settings] of [
-	["SSE sessions", { openaiTransport: "sse", openaiWebSocketPrewarm: true }],
+	["SSE sessions", { models: [{ id: "openai/gpt-5.5", responses: { transport: "sse" } }] }],
 	["globally disabled WebSocket sessions", { webSocketEnabled: false }],
 ] as const) {
 	test(`${name} do not request auth or start speculative network work`, async () => {

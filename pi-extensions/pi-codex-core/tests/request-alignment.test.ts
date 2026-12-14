@@ -44,7 +44,7 @@ test("prefix hashing sorts integer-like schema keys lexically rather than JavaSc
 });
 
 test("execution metadata uses the final onPayload model and effort in headers and body", async () => {
-	await withCodexSettings({ openaiTransport: "sse" }, async () => {
+	await withCodexSettings({ webSocketEnabled: false }, async () => {
 		const model = getBuiltinModels("openai").find(model => model.id === "gpt-6-astra")!;
 		const provider = createProviderHarness().providers.openai;
 		let requests = 0;
@@ -105,7 +105,7 @@ test("SSE omits the retired experimental beta without overwriting explicit heade
 });
 
 test("Lite prewarm accepts tool/instruction prefixes but not conversation history", async () => {
-	await withCodexSettings({ openaiTransport: "websocket", requestProfile: { responsesMode: "lite" } }, async () => {
+	await withCodexSettings({ models: [{ id: "openai/gpt-5.6-sol", responses: { transport: "websocket" } }] }, async () => {
 		const model = getBuiltinModels("openai").find(model => model.id === "gpt-5.6-sol")!;
 		const server = await startWebSocketServer([() => successEvents("lite-prefix")]);
 		const pi = { getActiveTools: () => [], getAllTools: () => [], getThinkingLevel: () => "low" } as unknown as ExtensionAPI;

@@ -51,7 +51,7 @@ test("custom patch requires actual matching engine capability, not coreEnabled",
 
 test("explicit function patch executes independently without a Responses engine", () =>
 	withCodexSettings({}, async cwd => {
-		writeFileSync(join(cwd, "extensions/pi-codex-minimal-tools/models.json"), JSON.stringify({
+		writeFileSync(join(cwd, "extensions/pi-codex/models.json"), JSON.stringify({
 			version: 1,
 			models: [{ id: "fixture/plain", enabled: true, tools: { applyPatch: "function" } }],
 		}));

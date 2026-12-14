@@ -50,7 +50,7 @@ async function withSessionHarness(id: string, run: (harness: {
 	open(manager: SessionManager, thinkingLevel?: ModelThinkingLevel): Promise<{ session: AgentSession; api: ExtensionAPI }>;
 	close(session: AgentSession): Promise<void>;
 }) => Promise<void>, nativeCompaction = false): Promise<void> {
-	await withCodexSettings({ webSocketEnabled: false, ...(nativeCompaction ? { compactionMode: "responses" } : {}) }, async cwd => {
+	await withCodexSettings({ webSocketEnabled: false }, async cwd => {
 		const originalFetch = globalThis.fetch;
 		const requests: WireRequest[] = [];
 		const openSessions = new Map<AgentSession, DefaultResourceLoader>();

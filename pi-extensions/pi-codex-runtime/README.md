@@ -37,11 +37,11 @@ const childIdentity = createCodexSubagentInlineExtension({
 
 ## 配置放在哪里
 
-所有 Codex 包共用原来的目录，不按能力新建配置目录：
+所有 Codex 包共用以下两个文件：
 
 ```text
-<agentDir>/extensions/pi-codex-minimal-tools/config.json
-<agentDir>/extensions/pi-codex-minimal-tools/models.json
+<agentDir>/extensions/pi-codex/config.json
+<agentDir>/extensions/pi-codex/models.json
 ```
 
 `agentDir` 优先取 `PI_CODING_AGENT_DIR`；未设置时，优先使用已存在的 `$XDG_CONFIG_HOME/pi/agent`（默认 `~/.config/pi/agent`），否则使用 `~/.pi/agent`。这些是插件读取的用户配置，不是项目 `.pi/settings.json`。
@@ -51,10 +51,20 @@ const childIdentity = createCodexSubagentInlineExtension({
 | 文件 | 职责 |
 | --- | --- |
 | Pi 自己的 `<agentDir>/models.json` | provider、实际模型、API、base URL、认证、headers、输入模态、上下文限制和价格 |
-| 本插件的 `extensions/pi-codex-minimal-tools/models.json` | 精确模型 ID 的 Responses 格式、传输、工具、压缩和服务档位费用倍率 |
+| 本插件的 `extensions/pi-codex/models.json` | 精确模型 ID 的 Responses 格式、传输、工具、压缩和服务档位费用倍率 |
 | 本插件的 `config.json` | 全局偏好、能力总开关和端点能力声明 |
 
-runtime 独占规范 [config.schema.json](config.schema.json)、[models.schema.json](models.schema.json) 和默认目录。编辑后执行 Pi `/reload`；加载 core 时可用 `/codex-minimal-tools:doctor` 查看实际路径和诊断。
+runtime 独占规范 [config.schema.json](config.schema.json)、[models.schema.json](models.schema.json) 和默认目录。运行 `/codex doctor` 或 `/codex status` 查看实际路径、配置警告、当前模型和工具状态。缺少文件时，插件使用默认设置和内置目录。
+
+### 通过 `/codex` 修改设置
+
+加载 core、tools、web-search 或 imagegen 就能打开菜单。多个包只注册一次命令。单独调用 `ensureCodexServices` 和加载 `./subagent-inline` 都不注册命令。
+
+- 全局设置可编辑下表中除 `endpoint_config` 外的 12 项。选择 Save & Apply 后核对并确认变更。`service_tier` 修改默认档位，不会覆盖 core 的 `/service_tier` 为当前会话保存的选择。
+- 在模型列表中选择已有模型或添加 `provider/model`，编辑 `enabled` 和 `extends`。确认前可预览 JSON。插件不复制继承值或内置默认值。恢复默认后，插件移除没有其他覆盖的内置模型条目，保留自定义模型 ID。重置则删除整个用户条目。
+- 高级配置只读。直接编辑 `config.json` 中的 `endpoint_config` 和插件 `models.json` 中的 `responses`、`tools`、`compaction`、`serviceTierCostMultipliers`。
+
+确认后，插件以 `0600` 权限原子写入对应文件，保留其他设置和 `$schema`。插件拒绝覆盖损坏的 JSON，也不会保存缺失父项或循环继承的模型配置。当前会话的下一次请求或工具调用就使用新设置，无需 `/reload`。
 
 <a id="configuration"></a>
 
@@ -83,12 +93,12 @@ runtime 独占规范 [config.schema.json](config.schema.json)、[models.schema.j
 
 | 字段 | 默认值 | 作用 |
 | --- | --- | --- |
-| `enabled` | `true` | 关闭时不启用插件引擎和能力；core 的诊断和 `/service_tier` 命令仍可用于查看状态 |
+| `enabled` | `true` | 关闭时不启用插件引擎和能力；仍可使用 `/codex`，加载 core 时也可使用 `/service_tier` |
 | `glyphStyle` | `"unicode"` | UI 字形，可选 `"ascii"` |
 | `autoEnable` | `true` | 在支持的模型上自动激活包工具；不覆盖 Pi 明确禁用的工具 |
 | `webSocketEnabled` | `true` | `false` 强制 SSE 并关闭所有模型的 WebSocket 预热，不改写目录配置 |
-| `service_tier` | `null` | 新会话的 Responses 服务档位。可选 `auto`、`default`、`flex`、`priority`、`ultrafast`，留空时省略请求字段 |
-| `applyPatch` | `true` | 补丁总开关；关闭注册和补丁专用行为，不改变其他能力 |
+| `service_tier` | `null` | 未设置会话覆盖时的 Responses 默认档位。可选 `auto`、`default`、`flex`、`priority`、`ultrafast`，留空时省略请求字段 |
+| `applyPatch` | `true` | 补丁总开关；关闭后停用补丁，不改变其他能力 |
 | `webSearch` | `{ "mode": "live" }` | Hosted 和 standalone 共用默认搜索模式，可设 `"cached"`、`"indexed"`、`"live"`。`false` 关闭两者，`true` 使用默认值 |
 | `imageGeneration` | `true` | 控制生图工具、`/image-gen`、专用显示和网络执行；不关闭图片输入或历史回放 |
 | `imageOutputDir` | `".pi/openai-codex-images"` | 输出目录；相对路径从向上找到的最近 `.git` 或 `.pi` 根目录解析，找不到则从 cwd 解析 |
@@ -97,7 +107,7 @@ runtime 独占规范 [config.schema.json](config.schema.json)、[models.schema.j
 | `codexRequestExtensions` | `true` | 是否生成可选 Codex wire 身份与请求元数据；不是 Responses/工具/压缩总开关 |
 | `endpoint_config` | `[]` | 按 provider 和认证解析后的 base URL 限制能力，见下文 |
 
-三个能力开关是最终的独立门控，`false` 优先于目录和旧配置，不替换模型 profile，也不改变其哈希。能力未安装、模型未知或 profile 已禁用时，设为 `true` 不会凭空启用实现。
+关闭任一工具后，插件立即从活动工具列表移除它，不改变模型 profile 或哈希。下次 `/reload` 才卸载已注册的定义。能力未安装、模型未知或 profile 已禁用时，设为 `true` 不会凭空启用实现。
 
 ### 请求元数据与隐私
 
@@ -172,12 +182,11 @@ ID 按精确、大小写不敏感的 `provider/model` 匹配，绝不按名称�
 | `responses.transport` | `"sse"`、`"websocket"`、`"websocket-cached"`、`"auto"` |
 | `responses.websocketPrewarm` | 启动时一次 best-effort `generate:false` 预热 |
 | `responses.reasoningSummary` | `"auto"`、`"concise"`、`"detailed"`、`"none"`；缺省 Standard 为 auto，Lite 为 none；none 不发送 summary |
-| `responses.systemPromptPlacement` | 当前公开 schema 只接受 `"developer"` |
+| `responses.systemPromptPlacement` | 可省略，默认 `"developer"`。插件会报告 `"instructions"` 并改用 `"developer"` |
 | `responses.supportsVerbosity`、`defaultVerbosity` | verbosity 支持与默认值 `"low"`、`"medium"`、`"high"` |
 | `responses.defaultReasoningEffort` | `"none"`、`"minimal"`、`"low"`、`"medium"`、`"high"`、`"xhigh"`、`"max"` |
 | `responses.supportsReasoningSummary` | 是否允许发送 reasoning summary |
-| `responses.endpoint` | 已弃用；`"auto"`、`"openai"`、`"codex"` 仅影响旧 `openai-codex` 路由，不选择凭据 |
-| `tools.parallelCalls` | 并行调用许可；Lite 始终强制关闭 |
+| `tools.parallelCalls` | 可省略。Standard 继承父项，未指定时默认 `true`。Lite 固定为 `false`，显式设为 `true` 时给出警告 |
 | `tools.applyPatch` | `false`、`"function"` 或 `"custom"`；custom 要求实际加载兼容 core |
 | `tools.webSearch` | `false` 或搜索配置对象，见下表 |
 | `tools.imageGeneration` | `false` 或 `"standalone"`，不支持 hosted |
@@ -211,27 +220,29 @@ ID 按精确、大小写不敏感的 `provider/model` 匹配，绝不按名称�
 
 ## 从旧配置迁移
 
-维护中的 OpenAI provider 是 `openai`，同时支持 Pi 的 API key 和 ChatGPT OAuth。使用 `/login openai`，再用 `/model` 选择现代模型。插件不复制凭据、不重命名 provider、不改默认模型或历史会话。非旧 provider 的 API/base URL/认证都由 Pi 管理，忽略插件 `apiKeyMode` 和 `responses.endpoint` 覆盖。
+插件不读取旧扩展目录，也不自动迁移文件。请在 `extensions/pi-codex/` 下重新填写需要的设置。安装 UUID 仍保存在原位置。旧命令没有别名，改用 `/codex` 和 `/codex doctor`。
 
-以下旧 `config.json` 字段仍用于过渡性的内存投影，新配置请移入模型目录：
+维护中的 OpenAI provider 是 `openai`，同时支持 Pi 的 API key 和 ChatGPT OAuth。使用 `/login openai`，再用 `/model` 选择现代模型。插件不复制凭据、不重命名 provider、不改默认模型或历史会话。Pi 管理 API、base URL 和认证。插件报告并忽略 `responses.endpoint`。Pi 模型的 `api` 为 `openai-codex-responses` 时使用 Codex 协议。仅缺少 `api` 时，插件才根据 provider 是否为 `openai-codex` 判断。
+
+插件报告并忽略以下九个旧 `config.json` 字段。除全局开关和 Pi 认证外，替代项都写入插件 `models.json` 的对应模型条目：
 
 | 旧字段 | 迁移目标 |
 | --- | --- |
 | `nativeProviderTools` | `responses.providerShim` 与显式工具实现 |
 | `openaiTransport`、`openaiWebSocketPrewarm` | `responses.transport`、`responses.websocketPrewarm` |
-| `compactionMode` | `compaction`；仅该旧字段存在时只改变压缩生成策略 |
+| `compactionMode` | `compaction` |
 | `requestProfile.responsesMode`、`reasoningSummary`、`systemPromptPlacement` | 对应 `responses.mode`、`reasoningSummary`、`systemPromptPlacement` |
 | `requestProfile.patchTransport` | `tools.applyPatch` |
 | `requestProfile.supportsHostedTools`、`supportsParallelTools` | 显式 `tools.webSearch` 实现与 `tools.parallelCalls` |
-| `webSearchEnabled`、`applyPatchEnabled` | `tools.webSearch`、`tools.applyPatch` |
+| `webSearchEnabled`、`applyPatchEnabled` | 全局 `webSearch`、`applyPatch`；模型实现见 `tools.webSearch`、`tools.applyPatch` |
 | `additionalModelIds` | 每个模型一条精确目录项 |
-| `apiKeyMode` | 仅旧 `openai-codex` 兼容；现代 provider 在 Pi 中配置认证和 API/base URL |
+| `apiKeyMode` | 在 Pi 中配置认证和 API/base URL |
 
-旧投影先于全局能力门控，所以不能绕过新的 `false`。删除已移除的 `directImageApiFallback`，并把图片实现设为 `"standalone"`；该旧字段为 true 时生图保持关闭。旧 `compactionMode:"responses-compact"` 会阻止请求，必须改成 `"responses"` 或 `"pi"`；原生压缩现在只使用 `compaction_trigger`。不要编辑历史 checkpoint 绕过保护。
+删除 `directImageApiFallback`，并把图片实现设为 `"standalone"`；该旧字段为 true 时生图保持关闭。旧 `compactionMode:"responses-compact"` 会阻止请求，请删除此字段，在模型条目的 `compaction` 选择 `"responses"` 或 `"pi"`；原生压缩现在只使用 `compaction_trigger`。不要编辑历史 checkpoint 绕过保护。
 
 ## 组合与故障排查
 
-- **版本冲突：** broker 按 ABI 和运行时能力握手，兼容稳定版本无需精确同版；缓存命中时也会检查。不兼容时明确失败，不依加载顺序选择语义。
+- **版本冲突：** broker 要求 ABI v5，拒绝 v4。稳定版须同主版本，预发行版须完全同版。不兼容时明确失败，不依加载顺序选择语义。
 - **重复加载：** 使用同步 `pi.events` 发现服务，按能力认领而非比较模块对象。兼容 core/tools 可共存，分离的物理副本也能协作；不支持与不认识 broker 的旧单体混装。
 - **工具状态：** 只管理已安装能力。patch 用 `prepareLoadout.hiddenDeclarations` 隐藏所选 `edit`/`write` 的声明，不移出 active set；Pi 保留恢复/分支选择，codemode 仍可调用，插件不会重启明确禁用的工具。
 - **会话释放：** shutdown 关闭发现与资源；实际 Pi runtime 失效会解除跟踪的总线订阅。显示 sink 在请求 I/O 前捕获，观察器只属于当前响应尝试；不要复用旧会话 context。

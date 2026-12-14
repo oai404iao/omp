@@ -20,19 +20,16 @@ import { activeToolSnapshot, hasProjectedToolLoadout } from "./extension/tool-sn
 import type { ModelLike } from "@oai404iao/pi-codex-runtime/internal/capabilities";
 import { hasCodexRequestAuth } from "@oai404iao/pi-codex-runtime/internal/codex-http";
 import { resolveModelProfile } from "@oai404iao/pi-codex-runtime/internal/model-catalog/catalog";
-import { loadModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
+import { loadModelSettings, type ResolvedCodexModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
 import { knownEndpointModel } from "@oai404iao/pi-codex-runtime/internal/endpoint-state";
 import { compactionMetadata } from "./adapter/compaction/metadata.js";
 import { matchesCheckpointProfile } from "./adapter/compaction/profile-migration.js";
 import type { OpenAIResponsesProviderController } from "@oai404iao/pi-codex-runtime/internal/providers/openai-codex/types";
-import {
-	type CodexMinimalToolsSettings,
-} from "@oai404iao/pi-codex-runtime/internal/settings";
 
 export const NATIVE_COMPACTION_DETAILS_KIND = "openai-native-compaction";
 export const NATIVE_COMPACTION_DETAILS_VERSION = 4;
 
-export type NativeCompactionMode = Exclude<CodexMinimalToolsSettings["compactionMode"], "pi">;
+export type NativeCompactionMode = Exclude<ResolvedCodexModelSettings["compactionMode"], "pi">;
 type StoredNativeCompactionMode = NativeCompactionMode | "responses-compact" | "responses-context-management";
 
 export interface NativeCompactionDetails {

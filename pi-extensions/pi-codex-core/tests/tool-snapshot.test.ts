@@ -82,7 +82,7 @@ for (const name of ["codemode", "tool_search"]) {
 }
 
 test("owned patch keeps speculative prewarm enabled with matching declarations", async () => {
-	await withCodexSettings({ openaiTransport: "websocket", openaiWebSocketPrewarm: true }, async () => {
+	await withCodexSettings({ models: [{ id: "openai/gpt-5.5", responses: { transport: "websocket" } }] }, async () => {
 		const fixture = patchFixture();
 		const server = await startWebSocketServer([() => successEvents("resp_patch_prewarm")]);
 		const lifecycle = createStartupPrewarmLifecycle(fixture.pi);
@@ -106,7 +106,7 @@ test("owned patch keeps speculative prewarm enabled with matching declarations",
 });
 
 test("native compaction uses the owned patch projection without changing transcript tools", async () => {
-	await withCodexSettings({ compactionMode: "responses", openaiTransport: "sse" }, async cwd => {
+	await withCodexSettings({ webSocketEnabled: false }, async cwd => {
 		const fixture = patchFixture();
 		registerNativeCompaction(fixture.pi);
 		const previousFetch = globalThis.fetch;

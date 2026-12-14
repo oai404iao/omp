@@ -5,13 +5,13 @@ import { test } from "node:test";
 import { createAgentSession, createCodemodeExtension, DefaultResourceLoader, ExtensionRunner, ModelRuntime, SessionManager, SettingsManager, type ExtensionFactory, type ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, InMemoryCredentialStore } from "@earendil-works/pi-ai";
 import { applyNativeCompactionContext, registerNativeCompaction, NATIVE_COMPACTION_DETAILS_KIND } from "@oai404iao/pi-codex-core/internal/native-compaction";
-import { responsesModel as model, withCodexSettings } from "../../../tests/codex/support/provider-lifecycle-test-support.js";
+import { responsesModel as model, withCodexSettings, writeCodexModels } from "../../../tests/codex/support/provider-lifecycle-test-support.js";
 
 const tool = (name: string, description: string) => ({ name, description, parameters: { type: "object" } });
 
 for (const mode of ["on", "only"] as const) {
 	test(`real session with codemode ${mode} uses Pi text compaction but preserves opaque checkpoints`, () =>
-		withCodexSettings({ compactionMode: "responses", openaiTransport: "sse" }, async cwd => {
+		withCodexSettings({ webSocketEnabled: false }, async cwd => {
 			const manager = SessionManager.inMemory(cwd);
 			for (let index = 0; index < 4; index++) manager.appendMessage({ role: "user", content: `history ${index} `.repeat(1000), timestamp: index });
 			let summaries = 0;
@@ -74,7 +74,7 @@ for (const mode of ["on", "only"] as const) {
 }
 
 test("real session migrates legacy checkpoints with retain-none and preserves them on failed or stale recompression", () =>
-	withCodexSettings({ compactionMode: "responses", openaiTransport: "sse" }, async (cwd) => {
+	withCodexSettings({ webSocketEnabled: false }, async (cwd) => {
 		const manager = SessionManager.inMemory(cwd);
 		const old = manager.appendMessage({ role: "user", content: "old history", timestamp: 1 });
 		manager.appendCompaction("legacy placeholder", old, 100, {
@@ -125,15 +125,16 @@ test("real session migrates legacy checkpoints with retain-none and preserves th
 			for (let turn = 0; turn < 3; turn++) {
 				manager.appendMessage({ role: "user", content: `recompact ${turn} `.repeat(1000), timestamp: 0 });
 			}
-			const config = join(cwd, "extensions/pi-codex-minimal-tools/config.json");
-			for (const disabled of [{ compactionMode: "pi" }, { enabled: false }]) {
-				writeFileSync(config, JSON.stringify({ compactionMode: "responses", openaiTransport: "sse", ...disabled }));
+			const config = join(cwd, "extensions/pi-codex/config.json");
+			for (const [enabled, compaction] of [[true, "pi"], [false, "responses"]] as const) {
+				writeCodexModels(cwd, [{ id: "openai/gpt-5.5", compaction }]);
+				writeFileSync(config, JSON.stringify({ webSocketEnabled: false, enabled }));
 				const requestsBefore = requests.length, leafBefore = manager.getLeafId();
 				await assert.rejects(session.compact(), /cancelled/i);
 				assert.equal(requests.length, requestsBefore, "must not summarize an opaque placeholder using Pi");
 				assert.equal(manager.getLeafId(), leafBefore);
 			}
-			writeFileSync(config, JSON.stringify({ compactionMode: "responses", openaiTransport: "sse" }));
+			writeFileSync(config, JSON.stringify({ webSocketEnabled: false }));
 			for (const changed of [false, true]) {
 				for (let turn = 0; turn < 3; turn++) {
 					manager.appendMessage({ role: "user", content: `next ${turn} `.repeat(1000), timestamp: 0 });
@@ -150,7 +151,7 @@ test("real session migrates legacy checkpoints with retain-none and preserves th
 	}));
 
 test("failed initial compaction cancels instead of summarizing a stale edited snapshot", () =>
-	withCodexSettings({ compactionMode: "responses" }, async (cwd) => {
+	withCodexSettings({}, async (cwd) => {
 		const manager = SessionManager.inMemory(cwd);
 		const id = manager.appendMessage({ role: "user", content: "private", timestamp: 1 });
 		let handler: any;
@@ -170,7 +171,7 @@ test("failed initial compaction cancels instead of summarizing a stale edited sn
 for (const version of [3, 4]) {
 	for (const transform of ["none", "before", "after", "remove-checkpoint"] as const) {
 		test(`real runner: native v${version} composes with ${transform} transform`, () =>
-			withCodexSettings({ compactionMode: "responses" }, async (cwd) => {
+			withCodexSettings({}, async (cwd) => {
 				const manager = SessionManager.inMemory(cwd);
 				manager.appendMessage({
 					role: "system", content: "BASE", sections: { rules: "OLD", removed: "OBSOLETE" },

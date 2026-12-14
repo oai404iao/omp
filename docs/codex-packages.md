@@ -13,8 +13,8 @@
 
 | 包 | 拥有什么 | 工作区依赖 |
 | --- | --- | --- |
-| `pi-codex-runtime` | 配置/catalog、认证辅助与 headers、身份、回放契约、broker | 无；库，不声明 `pi.extensions` |
-| `pi-codex-core` | 唯一 Responses 引擎，Standard/Lite、SSE/WS、预热、原生压缩、诊断与 `/service_tier` 命令 | runtime |
+| `pi-codex-runtime` | 共享 `/codex` 菜单与诊断、配置/catalog、认证辅助与 headers、身份、回放契约、broker | 无；库，不声明 `pi.extensions` |
+| `pi-codex-core` | 唯一 Responses 引擎，Standard/Lite、SSE/WS、预热、原生压缩与 `/service_tier` 命令 | runtime |
 | `pi-codex-tools` | 分开的 patch、web-search、standalone imagegen 模块，含 grammar、执行与展示 | runtime |
 | `pi-codex-web-search` | 只加载搜索的兼容入口 | tools |
 | `pi-codex-imagegen` | 只加载图像生成的兼容入口 | tools |
@@ -37,18 +37,18 @@ SDK 子会话集成直接使用 `@oai404iao/pi-codex-runtime/subagent-inline`。
 
 ## 配置与模型选择
 
-所有组合继续读取同一份配置：
+所有组合读取同一份配置：
 
 ```text
-<codex-agent-dir>/extensions/pi-codex-minimal-tools/config.json
-<codex-agent-dir>/extensions/pi-codex-minimal-tools/models.json
+<codex-agent-dir>/extensions/pi-codex/config.json
+<codex-agent-dir>/extensions/pi-codex/models.json
 ```
 
 Runtime 拥有唯一 schema 与默认 catalog。目录解析和常用开关见[配置](configuration.md)；
 不要按能力包另建配置目录，也不要把 Pi 项目设置的优先级推断为插件自有配置的项目覆盖。
 新配置使用 runtime 的 schema URL，历史版本固定的 schema URL 不改写。
 
-同时加载 core 和 tools 可保留工具名、包工具激活、命令、schemas、保存消息类型和 wire formats。
+单独加载任一功能包就能用 `/codex` 修改全局设置和模型覆盖，或用 `/codex doctor` 查看诊断。组合加载只注册一次。仅初始化 runtime 服务或加载 `subagent-inline` 不注册命令或工具。
 Patch 通过 Pi `prepareLoadout` 隐藏选中的原生修改工具声明，不从 active set 删除工具。
 原生调用仍留在 transcript 中供树导航/恢复，codemode 仍可调用它们。
 未知或显式禁用的模型保持 Pi 原生实现；core 的 stream shim 不替代 Pi 认证和模型注册。
@@ -68,12 +68,11 @@ GPT-6.2 及其他内置条目见 [runtime 默认 profiles](../pi-extensions/pi-c
 ### 全局与模型开关
 
 `applyPatch`、`webSearch`、`imageGeneration` 为默认开启的全局能力门禁。
-关闭后跳过该能力工具、命令、专用 renderer，并阻止新任务/请求；历史回放保留。
+关闭后，插件立即停用该工具，阻止新任务和请求，保留历史回放。下次 `/reload` 才卸载已注册的定义。
 图像开关不影响图像输入、Responses 模式、压缩或其他工具。
 
 模型层仍决定 patch `function` / `custom`、搜索 `standalone` / `hosted` 与 standalone 图像。
-旧 `applyPatchEnabled` / `webSearchEnabled` 先投影为模型覆盖，再与全局门禁相交，
-因此全局 `false`、总开关 `enabled:false`、显式禁用模型都不能被其他开关绕过。
+插件忽略旧 `applyPatchEnabled` 和 `webSearchEnabled`。全局开关或模型开关任一关闭，工具就不可用。
 全局 `webSocketEnabled:false` 强制 SSE 并关闭 WS 预热，但不改写 catalog。
 
 <a id="migration-from-core-owned-patch"></a>
@@ -81,7 +80,7 @@ GPT-6.2 及其他内置条目见 [runtime 默认 profiles](../pi-extensions/pi-c
 ## 从旧组合迁移
 
 仓库已移除 `pi-codex-minimal-tools` 组合包。请用 core 和 tools 两个入口替换旧入口，不要同时加载新旧版本。
-配置目录和诊断命令沿用原名，无需迁移配置。
+请在 `extensions/pi-codex/` 手动[迁移配置](configuration.md#升级旧配置)。插件不读取旧目录，不保留旧命令别名。
 原搜索/图像包是选择性入口，不是实现副本。
 
 | 能力 | 不加载 core 时 |
@@ -94,7 +93,7 @@ GPT-6.2 及其他内置条目见 [runtime 默认 profiles](../pi-extensions/pi-c
 
 缺少认证会返回工具错误，不会尝试另一账号，也不会从独立环境密钥或别的 provider 强制取地址。
 维护 route 为 `openai`：API key 与 ChatGPT OAuth 均遵循 Pi 原生认证及默认 `/v1/responses`。
-`openai-codex` 仅为冻结兼容路径；插件 route overrides 只作用于这一旧 provider。
+`openai-codex` 仅为冻结兼容路径；Responses 协议取决于 Pi 模型的 `api`，仅缺少 `api` 时才看 provider。
 
 Standard/Lite、可选 Codex request 增强、SSE/WS/auto、Pi/native 压缩互相独立。
 关闭增强时 Lite 仍保留 `additional_tools`、namespaces、transport signals、`reasoning.context`
@@ -119,7 +118,8 @@ Standard/Lite、可选 Codex request 增强、SSE/WS/auto、Pi/native 压缩互�
 API wrapper 和模块路径可以不同；一个服务只认领一次 package ownership，合作包不会重复安装
 provider、工具、命令、renderer 或身份 hooks。
 
-ABI v4 使用同一套 `service_tier` 会话状态。握手要求协议和 ABI 一致，且两个稳定 runtime 属于同一主版本。
+ABI v5 共享 `service_tier` 会话状态。`/codex` 保存后，broker 通知各包更新引擎和工具，再同步当前会话的活动工具列表。
+握手要求协议和 ABI 一致。稳定版 runtime 须同主版本，预发行版须完全同版。ABI v4 与 v5 不能混用。
 旧 ABI 的实际发布版本不会因为新包的 npm 范围而获得混装能力；迁移时需更新仍使用旧握手的入口。
 发现 channel 与 cache key 保持稳定以检测旧 ABI，而不是建立平行 broker。
 仅支持使用兼容 broker 的能力包重复安装；旧单体工厂不参与握手。

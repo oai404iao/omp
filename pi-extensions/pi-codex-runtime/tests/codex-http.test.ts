@@ -115,10 +115,11 @@ test("explicit resolved authorization takes precedence over the API key", () => 
 });
 
 test("request protocol follows Pi API, not plugin endpoint or credential shape", () => {
-	assert.equal(responsesProtocol({ provider: "openai", api: "openai-responses" }, "codex"), "openai");
-	assert.equal(responsesProtocol({ provider: "proxy", api: "openai-codex-responses" }, "openai"), "codex");
-	assert.equal(responsesProtocol({ provider: "proxy", api: "openai-responses" }, "codex"), "openai");
-	assert.equal(responsesProtocol({ provider: "openai-codex", api: "openai-codex-responses" }, "openai"), "openai");
+	assert.equal(responsesProtocol({ provider: "openai", api: "openai-responses" }), "openai");
+	assert.equal(responsesProtocol({ provider: "proxy", api: "openai-codex-responses" }), "codex");
+	assert.equal(responsesProtocol({ provider: "proxy", api: "openai-responses" }), "openai");
+	assert.equal(responsesProtocol({ provider: "openai-codex", api: "openai-codex-responses" }), "codex");
+	assert.equal(responsesProtocol({ provider: "openai-codex" }), "codex");
 	for (const apiKey of ["sk-fixture", "chatgpt-access-token"]) {
 		assert.equal(resolveCodexRequestAccountId({ endpoint: "openai", auth: { apiKey } }), undefined);
 		assert.equal(buildCodexJsonHeaders({ endpoint: "openai", auth: { apiKey } }).get("chatgpt-account-id"), null);

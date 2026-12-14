@@ -36,7 +36,7 @@ function response() {
 }
 
 test("stream and native compaction use live inherited service tiers without changing requests already sent", async () => {
-	await withCodexSettings({ service_tier: null, openaiTransport: "sse", compactionMode: "responses" }, async () => {
+	await withCodexSettings({ service_tier: null, webSocketEnabled: false }, async () => {
 		const root = tierSession();
 		const child = tierSession(root.manager);
 		const independent = tierSession();
@@ -92,7 +92,7 @@ test("stream and native compaction use live inherited service tiers without chan
 });
 
 test("WebSocket startup prewarm and turns use the current session service tier", async () => {
-	await withCodexSettings({ service_tier: null, openaiTransport: "websocket" }, async () => {
+	await withCodexSettings({ service_tier: null, models: [{ id: "openai/gpt-5.5", responses: { transport: "websocket" } }] }, async () => {
 		const root = tierSession();
 		root.set("ultrafast");
 		const server = await startWebSocketServer([

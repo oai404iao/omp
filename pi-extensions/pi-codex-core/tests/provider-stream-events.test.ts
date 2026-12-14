@@ -17,7 +17,7 @@ const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 let agentDir: string | undefined;
 beforeEach(() => {
 	agentDir = mkdtempSync(join(tmpdir(), "pi-provider-events-"));
-	const configDir = join(agentDir, "extensions", "pi-codex-minimal-tools");
+	const configDir = join(agentDir, "extensions", "pi-codex");
 	mkdirSync(configDir, { recursive: true });
 	writeFileSync(join(configDir, "config.json"), "{}");
 	process.env.PI_CODING_AGENT_DIR = agentDir;

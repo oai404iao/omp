@@ -1,6 +1,5 @@
 import type { ServiceTier } from "../service-tier.js";
 
-export type ResponsesEndpoint = "auto" | "openai" | "codex";
 export type ResponsesMode = "standard" | "lite";
 export type ReasoningSummary = "auto" | "concise" | "detailed" | "none";
 export type ResponsesTransport = "sse" | "websocket" | "websocket-cached" | "auto";
@@ -19,7 +18,6 @@ export interface ModelIdentityLike {
 
 export interface ResponsesProfilePatch {
 	providerShim?: boolean;
-	endpoint?: ResponsesEndpoint;
 	mode?: ResponsesMode;
 	reasoningSummary?: ReasoningSummary;
 	systemPromptPlacement?: SystemPromptPlacement;
@@ -68,7 +66,6 @@ export interface ModelCatalogFile {
 
 export interface EffectiveResponsesProfile {
 	providerShim: boolean;
-	endpoint: ResponsesEndpoint;
 	mode: ResponsesMode;
 	reasoningSummary: ReasoningSummary;
 	systemPromptPlacement: SystemPromptPlacement;
@@ -95,7 +92,7 @@ export interface EffectiveModelProfile {
 	serviceTierCostMultipliers: ServiceTierCostMultipliers;
 }
 
-export type ModelProfileSource = "bundled" | "user" | "legacy";
+export type ModelProfileSource = "bundled" | "user";
 
 export interface ResolvedModelProfile {
 	id: string;
