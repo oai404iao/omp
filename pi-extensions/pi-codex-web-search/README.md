@@ -34,23 +34,23 @@ pi install /absolute/path/to/omp/pi-extensions/pi-codex-web-search
 
 standalone 支持文字/图片搜索、open/click/find、PDF 截图、finance、weather、sports、time 和 `response_length`。模型 profile 的 `contentTypes` 决定文字/图片查询许可；搜索结果默认显示去重来源域名，展开可看原始文本。完整参数见 [tools 搜索说明](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-tools#readme)。
 
-active standalone 搜索可由 Pi 原生 codemode 调用，返回 `{ output, results }`。hosted 搜索是 model-only，不能当成本地脚本工具执行。本包不启用 codemode、不加载 MCP，也没有额外 slash 命令。
+active standalone 搜索可由 Pi 原生 codemode 调用，返回 `{ output, results }`。hosted 搜索是 model-only，不能当成本地脚本工具执行。本包不启用 codemode、不加载 MCP。
 
 ## 配置
 
-所有 Codex 包共用旧目录：
+单独加载本包也能用 `/codex` 切换搜索模式或关闭搜索，确认保存后当前会话立即生效。用 `/codex doctor` 查看模型、配置路径和搜索状态。所有 Codex 包共用以下文件：
 
 ```text
-<agentDir>/extensions/pi-codex-minimal-tools/config.json
-<agentDir>/extensions/pi-codex-minimal-tools/models.json
+<agentDir>/extensions/pi-codex/config.json
+<agentDir>/extensions/pi-codex/models.json
 ```
 
 runtime 持有唯一 schemas 和模型目录。`agentDir` 规则、全部字段和旧配置迁移见 [runtime 配置](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-runtime#configuration)。不要创建 `pi-codex-web-search` 专属配置目录，也不要把连接凭据写进插件目录。
 
 | 设置 | 含义 |
 | --- | --- |
-| 全局 `enabled` | 默认 true；false 不注册搜索及专用显示 |
-| 全局 `webSearch` | 默认 true；false 同时禁用 hosted/standalone，不影响其他能力 |
+| 全局 `enabled` | 默认 true；false 停用搜索，仍可打开 `/codex` |
+| 全局 `webSearch` | 默认 `{ "mode": "live" }`；false 同时禁用 hosted/standalone，不影响其他能力 |
 | 全局 `autoEnable` | 默认 true，在支持模型自动激活，尊重 Pi 明确禁用 |
 | 模型 `tools.webSearch` | false 或 `{ "implementation": "standalone"/"hosted", ... }` |
 | 全局 `endpoint_config[].webSearch` | 允许的 hosted/standalone 列表；省略继承，`[]` 拒绝，不选择替代实现 |
@@ -96,7 +96,7 @@ runtime 持有唯一 schemas 和模型目录。`agentDir` 规则、全部字段�
 - **没有搜索工具：** 检查全局/模型开关、精确 profile 与 Pi active 选择。未知或 disabled 模型不会被猜测启用。
 - **hosted 提示需要 core：** 本包没有引擎；另加载兼容 core，或明确选择经验证的 standalone profile，不自动切换。
 - **认证/404 错误：** 使用 Pi 登录并核对真实 base URL。通用 404、限流、认证或连接错误不等于能力不支持，不会触发替代账号。
-- **重复安装：** 与 tools 按能力去重，加载顺序不限；要求兼容的 runtime broker，不保障与旧无 broker 单体混装。
+- **重复安装：** 与 tools 按能力去重，加载顺序不限；要求兼容 runtime broker ABI v5，不保障与旧无 broker 单体混装。
 
 standalone 搜索会发送查询、模型/会话标识、截至最近用户消息的一段有限可见对话尾部，以及启用时的筛选回合元数据。它不是仅上传搜索词的隐私边界；扩展具有 Pi 进程权限，搜索端点属于兼容面，离线测试不证明真实权限。
 

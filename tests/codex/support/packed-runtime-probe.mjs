@@ -64,6 +64,7 @@ for (const inlineFirst of [false, true]) {
   const [broker] = brokers;
   assert.equal(broker, brokers[1]);
   assert.notEqual(broker, previous, "reload must not rediscover a closed broker");
+  assert.equal(broker.version, 5);
   assert.equal(broker.runtimeVersion, inlineFirst ? versionB : versionA);
   assert.equal(broker.claim("mixed"), true);
   assert.equal(brokers[1].claim("mixed"), false);
@@ -94,7 +95,7 @@ for (const inlineFirst of [false, true]) {
   previous = broker;
 }
 
-const stop = bus.on(a.runtime.CODEX_BROKER_CHANNEL, request => request.accept({ ...previous, closed: false, version: 3 }));
+const stop = bus.on(a.runtime.CODEX_BROKER_CHANNEL, request => request.accept({ ...previous, closed: false, version: 4 }));
 try {
   for (const factory of [a.runtime.ensureCodexServices, b.inline.createCodexSubagentInlineExtension().factory]) {
     const host = createExtensionRuntime();

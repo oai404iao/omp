@@ -15,6 +15,7 @@ interface ServiceTierState {
 	sessionId: string;
 	tier: ServiceTier | null;
 	rootSessionId?: string;
+	followsDefault?: true;
 }
 
 interface SessionState {
@@ -55,6 +56,21 @@ export function sessionServiceTier(sessionId: string | undefined, defaultTier: S
 	if (!state) return defaultTier;
 	const root = state.rootSessionId ? sessions().get(state.rootSessionId)?.value : undefined;
 	return root ? root.tier : state.tier;
+}
+
+export function hasSessionServiceTierOverride(sessionId?: string): boolean {
+	const state = sessionId && sessions().get(sessionId)?.value;
+	return !!state && !state.followsDefault;
+}
+
+export function syncDefaultServiceTier(pi: ExtensionAPI, sessionId?: string): void {
+	const state = sessionId && sessions().get(sessionId);
+	if (!state || !state.value.followsDefault) return;
+	const tier = loadSettings().service_tier;
+	if (tier === state.value.tier) return;
+	const value = { ...state.value, tier };
+	pi.appendEntry?.(SERVICE_TIER_CUSTOM_TYPE, value);
+	state.value = value;
 }
 
 export function setSessionServiceTier(
@@ -113,6 +129,7 @@ export function installServiceTierLifecycle(pi: ExtensionAPI, parentSession?: Se
 		}
 		const state: ServiceTierState = {
 			version: 1, sessionId, tier,
+			...(!binding.parent && (!saved || saved.followsDefault) ? { followsDefault: true as const } : {}),
 			...(rootSessionId && rootSessionId !== sessionId ? { rootSessionId } : {}),
 		};
 		release();

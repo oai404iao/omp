@@ -44,20 +44,20 @@ async function emit(pi: ReturnType<typeof fakePi>, event: string, ctx: any, even
 }
 
 function writeConfig(agentDir: string, config: Record<string, unknown>): void {
-	const configDir = join(agentDir, "extensions", "pi-codex-minimal-tools");
+	const configDir = join(agentDir, "extensions", "pi-codex");
 	mkdirSync(configDir, { recursive: true });
 	writeFileSync(join(configDir, "config.json"), JSON.stringify(config));
 }
 
 function writeModels(agentDir: string, models: unknown[]): void {
-	const configDir = join(agentDir, "extensions", "pi-codex-minimal-tools");
+	const configDir = join(agentDir, "extensions", "pi-codex");
 	mkdirSync(configDir, { recursive: true });
 	writeFileSync(join(configDir, "models.json"), JSON.stringify({ version: 1, models }));
 }
 
 async function withAgentDir(fn: (agentDir: string) => Promise<void>): Promise<void> {
 	const previous = process.env.PI_CODING_AGENT_DIR;
-	const agentDir = mkdtempSync(join(tmpdir(), "pi-codex-minimal-tools-activation-"));
+	const agentDir = mkdtempSync(join(tmpdir(), "pi-codex-activation-"));
 	process.env.PI_CODING_AGENT_DIR = agentDir;
 	try {
 		await fn(agentDir);
@@ -139,7 +139,7 @@ test("extension registers tool renderers before session_start for resumed transc
 }));
 
 test("provider shim remains registered when native hosted tools are disabled", async () => withAgentDir(async (agentDir) => {
-	writeConfig(agentDir, { nativeProviderTools: false, requestProfile: { responsesMode: "lite" } });
+	writeConfig(agentDir, { webSearch: false, imageGeneration: false });
 	const pi = fakePi();
 	core(pi as any);
 	tools(pi as any);
@@ -151,7 +151,6 @@ test("user model profiles register a provider-preserving Responses shim", async 
 		id: "custom/my-codex-model",
 		extends: "openai/gpt-5.5",
 		responses: {
-			endpoint: "openai",
 			transport: "sse",
 		},
 	}]);
@@ -267,11 +266,9 @@ test("before_provider_request applies the global mode to hosted web_search", asy
 	assert.equal(notGpt5, undefined);
 }));
 
-test("additionalModelIds enables apply_patch and web_search for an exact custom model id", async () => withAgentDir(async (agentDir) => {
-	writeConfig(agentDir, {
-		webSearchEnabled: true,
-		additionalModelIds: ["openai/deepseek-v4-flash"],
-	});
+test("an exact model profile enables apply_patch and web_search for an exact custom model id", async () => withAgentDir(async (agentDir) => {
+	writeModels(agentDir, [{ id: "openai/deepseek-v4-flash", responses: { providerShim: true },
+		tools: { applyPatch: "function", webSearch: { implementation: "hosted" } } }]);
 	const pi = fakePi();
 	pi.setActiveTools(["read", "edit", "write"]);
 	core(pi as any);
@@ -296,10 +293,8 @@ test("additionalModelIds enables apply_patch and web_search for an exact custom 
 	}]);
 }));
 
-test("additionalModelIds can activate apply_patch for a non-OpenAI custom provider", async () => withAgentDir(async (agentDir) => {
-	writeConfig(agentDir, {
-		additionalModelIds: ["custom/deepseek-v4-flash"],
-	});
+test("model profiles can activate apply_patch for a non-OpenAI custom provider", async () => withAgentDir(async (agentDir) => {
+	writeModels(agentDir, [{ id: "custom/deepseek-v4-flash", tools: { applyPatch: "function" } }]);
 	const pi = fakePi();
 	pi.setActiveTools(["read", "edit", "write"]);
 	core(pi as any);
@@ -314,7 +309,7 @@ test("additionalModelIds can activate apply_patch for a non-OpenAI custom provid
 }));
 
 test("before_provider_request preserves function placeholders when hosted tools are disabled by profile", async () => withAgentDir(async (agentDir) => {
-	writeConfig(agentDir, { webSearchEnabled: true, requestProfile: { supportsHostedTools: false } });
+	writeModels(agentDir, [{ id: "openai-codex/gpt-5.5", tools: { webSearch: false } }]);
 	const pi = fakePi();
 	core(pi as any);
 	tools(pi as any);

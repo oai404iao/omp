@@ -8,7 +8,7 @@ import { resetCodexWireState } from "@oai404iao/pi-codex-runtime/internal/codex-
 import { resolveCodexRequestProfile } from "@oai404iao/pi-codex-runtime/internal/codex-request-profile";
 import { loadSettings, updateConfig } from "@oai404iao/pi-codex-runtime/internal/settings";
 import { resolveModelProfile } from "@oai404iao/pi-codex-runtime/internal/model-catalog/catalog";
-import { responsesModel, withCodexSettings } from "../../../tests/codex/support/provider-lifecycle-test-support.js";
+import { responsesModel, withCodexSettings, writeCodexModels } from "../../../tests/codex/support/provider-lifecycle-test-support.js";
 import { createProviderHarness } from "./support/openai-codex-test-support.js";
 import { startWebSocketServer } from "./support/websocket-test-support.js";
 import { buildSessionContext, SessionManager } from "@earendil-works/pi-coding-agent";
@@ -50,7 +50,8 @@ for (const extensions of [false, true]) for (const version of [1, 2, 3, 4]) {
 					output: [{ type: "compaction", encrypted_content: "KEEP_OPAQUE" }] },
 			}];
 			const before = structuredClone(branch);
-			updateConfig({ compactionMode: "pi", codexRequestExtensions: extensions });
+			writeCodexModels(cwd, [{ id: "openai/gpt-5.5", compaction: "pi" }]);
+			updateConfig({ codexRequestExtensions: extensions });
 			const ctx = {
 				cwd, model: responsesModel, sessionManager: { getSessionId: () => "replay-only", getBranch: () => branch },
 				abort() { assert.fail("Replay must not abort merely because generation/enhancements are off"); },
@@ -66,8 +67,8 @@ for (const extensions of [false, true]) for (const version of [1, 2, 3, 4]) {
 for (const transport of ["sse", "websocket"] as const) for (const lite of [false, true]) for (const extensions of [false, true]) {
 	test(`native compaction ${transport}: lite=${lite}, enhancements=${extensions}`, () =>
 		withCodexSettings({
-			codexRequestExtensions: extensions, compactionMode: "responses", openaiTransport: transport,
-			requestProfile: { responsesMode: lite ? "lite" : "standard" },
+			codexRequestExtensions: extensions,
+			models: [{ id: "openai/gpt-5.5", responses: { transport, mode: lite ? "lite" : "standard" } }],
 		}, async () => {
 			const output = { type: "compaction", encrypted_content: "COMPACTED_OPAQUE" };
 			const events = [{ type: "response.completed", response: { id: "compact-fixture", status: "completed", output: [output] } }];
@@ -148,7 +149,8 @@ for (const extensions of [false, true]) test(`new checkpoint replays after gener
 			assert.doesNotMatch(generated.compaction.details.profileHash, /wire-off/);
 			manager.appendCompaction(generated.compaction.summary, null, 10, generated.compaction.details, true);
 			const before = structuredClone(manager.getBranch());
-			updateConfig({ compactionMode: "pi", codexRequestExtensions: !extensions });
+			writeCodexModels(cwd, [{ id: "openai/gpt-5.5", compaction: "pi" }]);
+			updateConfig({ codexRequestExtensions: !extensions });
 			const replay = handlers.context({ messages: manager.buildSessionContext().messages }, ctx);
 			assert.match(JSON.stringify(replay), /GENERATED_OPAQUE/);
 			assert.deepEqual(manager.getBranch(), before);

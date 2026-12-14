@@ -1,4 +1,4 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createRequire } from "node:module";
 import type { PackageToolName } from "./capabilities.js";
 import type { ModelLike } from "./capabilities.js";
@@ -8,7 +8,9 @@ export type { ToolProtocol, ToolProtocolSnapshot } from "./tool-protocol.js";
 
 export const CODEX_BROKER_CHANNEL = "@oai404iao/pi-codex:broker";
 export const CODEX_RUNTIME_VERSION: string = createRequire(import.meta.url)("../package.json").version;
-const ABI = 4;
+const ABI = 5;
+type Sync = (ctx: ExtensionContext, quiet?: boolean, selection?: string[]) => void;
+type ConfigListener = (ctx: ExtensionContext) => void;
 const CACHE = Symbol.for("@oai404iao/pi-codex/broker/v1");
 
 export interface ResponsesEngineCapability {
@@ -40,6 +42,10 @@ export interface CodexBroker {
 	coreEnabled: boolean;
 	engine?: ResponsesEngineCapability;
 	readonly ownedTools: Map<"apply_patch" | "web_search" | "image_generation", OwnedTool>;
+	registerSync(fn: Sync): void;
+	sync: Sync;
+	onConfigChange(name: string, listener: ConfigListener): () => void;
+	notifyConfigChange(ctx: ExtensionContext): void;
 	claim(name: string): boolean;
 	addPresentation(name: string, presentation: ProviderPresentation): void;
 	presentation: ProviderPresentation;
@@ -54,12 +60,14 @@ function acceptsRuntime(version: string): boolean {
 	return major !== undefined && typeof version === "string" && stable.exec(version)?.[1] === major;
 }
 
-function createBroker(): CodexBroker & { close(): void } {
+function createBroker(pi: ExtensionAPI): CodexBroker & { close(): void } {
 	const claims = new Set<string>();
 	const tools = new Map<PackageToolName, InstalledTool>();
 	const ownedTools = new Map<"apply_patch" | "web_search" | "image_generation", OwnedTool>();
 	const presentations = new Map<string, ProviderPresentation>();
 	const rendered = new Set<string>();
+	const listeners = new Map<string, ConfigListener>();
+	let synchronize: Sync | undefined;
 	let closed = false;
 	const ordered = () => [...presentations].sort(([a], [b]) => a.localeCompare(b));
 	return {
@@ -70,6 +78,18 @@ function createBroker(): CodexBroker & { close(): void } {
 		coreEnabled: false,
 		tools,
 		ownedTools,
+		registerSync(fn) { synchronize = fn; },
+		sync(ctx, quiet, selection) { synchronize?.(ctx, quiet, selection); },
+		onConfigChange(name, listener) {
+			listeners.set(name, listener);
+			return () => { if (listeners.get(name) === listener) listeners.delete(name); };
+		},
+		notifyConfigChange(ctx) {
+			// Pi activates new definitions during registration, before sync can inspect the selection.
+			const selection = pi.getActiveTools?.().slice();
+			for (const [, listener] of [...listeners].sort(([a], [b]) => a.localeCompare(b))) listener(ctx);
+			this.sync(ctx, false, selection);
+		},
 		claim(name) {
 			if (closed) throw new Error("Codex broker belongs to a closed session");
 			if (claims.has(name)) return false;
@@ -113,6 +133,10 @@ function isCompatible(candidate: CodexBroker): boolean {
 	try {
 		return candidate?.version === ABI && acceptsRuntime(candidate.runtimeVersion)
 			&& typeof candidate.acceptsRuntime === "function" && candidate.acceptsRuntime(CODEX_RUNTIME_VERSION) === true
+			&& typeof candidate.registerSync === "function"
+			&& typeof candidate.sync === "function"
+			&& typeof candidate.onConfigChange === "function"
+			&& typeof candidate.notifyConfigChange === "function"
 			&& typeof candidate.claim === "function"
 			&& typeof candidate.addPresentation === "function"
 			&& typeof candidate.tools?.get === "function"
@@ -167,7 +191,7 @@ export function getCodexBroker(pi: ExtensionAPI): CodexBroker {
 	});
 	if (incompatible) throw incompatibleBroker();
 	if (found) return (api[CACHE] = found);
-	const broker = createBroker();
+	const broker = createBroker(pi);
 	const unsubscribe = pi.events?.on(CODEX_BROKER_CHANNEL, value => {
 		const request = value as { accept?: (broker: CodexBroker) => void } | undefined;
 		if (!broker.closed && typeof request?.accept === "function") request.accept(broker);

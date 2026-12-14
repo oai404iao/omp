@@ -199,6 +199,10 @@ export function registerBackgroundImageGenerationCommand(pi: ExtensionAPI): void
 				return;
 			}
 			const settings = loadSettings(ctx.cwd);
+			if (!settings.enabled || !settings.imageGeneration) {
+				ctx.ui.notify("Image generation is disabled by global settings.", "warning");
+				return;
+			}
 			const job = jobs.start(ctx, parsed, settings.imageModel);
 			ctx.ui.notify(`Queued image generation with ${settings.imageModel}${parsed.imagePaths.length ? ` (${parsed.imagePaths.length} reference image${parsed.imagePaths.length === 1 ? "" : "s"})` : ""}.`, "info");
 			void runBackgroundImageGeneration(pi, ctx, parsed, job.signal)

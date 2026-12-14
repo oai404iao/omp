@@ -56,15 +56,20 @@ export function captureContext(cwd = process.cwd(), signal?: AbortSignal) {
 	return { cwd, signal, output, stream, events, requestPrompt: "request prompt" };
 }
 
+export function writeCodexModels(directory: string, models: readonly object[]) {
+	writeFileSync(join(directory, "extensions", "pi-codex", "models.json"), JSON.stringify({ version: 1, models }));
+}
+
 export async function withCodexSettings(
-	settings: Record<string, unknown>,
+	{ models, ...settings }: Record<string, unknown> & { models?: readonly object[] },
 	run: (directory: string) => Promise<void>,
 ): Promise<void> {
 	const previous = process.env.PI_CODING_AGENT_DIR;
 	const directory = mkdtempSync(join(tmpdir(), "omp-provider-lifecycle-"));
-	const configDir = join(directory, "extensions", "pi-codex-minimal-tools");
+	const configDir = join(directory, "extensions", "pi-codex");
 	mkdirSync(configDir, { recursive: true });
 	writeFileSync(join(configDir, "config.json"), JSON.stringify(settings));
+	if (models) writeCodexModels(directory, models);
 	process.env.PI_CODING_AGENT_DIR = directory;
 	try {
 		await run(directory);

@@ -20,9 +20,15 @@ export async function withCompositionDirectory(run: (directory: string) => Promi
 }
 
 export function writeCompositionConfig(directory: string, settings: object) {
-	const path = join(directory, "extensions", "pi-codex-minimal-tools");
+	const path = join(directory, "extensions", "pi-codex");
 	mkdirSync(path, { recursive: true });
 	writeFileSync(join(path, "config.json"), JSON.stringify(settings));
+}
+
+export function writeCompositionModels(directory: string, models: object[]) {
+	const path = join(directory, "extensions", "pi-codex");
+	mkdirSync(path, { recursive: true });
+	writeFileSync(join(path, "models.json"), JSON.stringify({ version: 1, models }));
 }
 
 export function compositionModel(id = "gpt-5.6-sol", provider = "openai") {

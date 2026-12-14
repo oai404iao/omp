@@ -49,18 +49,18 @@ active 工具可供 Pi 原生 codemode 调用，结构化结果为 `{ path, late
 
 ## 配置
 
-所有 Codex 包共用旧路径：
+单独加载本包也能用 `/codex` 修改图片模型和输出目录，确认保存后当前会话的下一次生图就使用新设置。用 `/codex doctor` 查看配置路径和生图状态。所有 Codex 包共用以下文件：
 
 ```text
-<agentDir>/extensions/pi-codex-minimal-tools/config.json
-<agentDir>/extensions/pi-codex-minimal-tools/models.json
+<agentDir>/extensions/pi-codex/config.json
+<agentDir>/extensions/pi-codex/models.json
 ```
 
 runtime 持有唯一 schemas 和精确模型目录。agent 目录解析与完整字段见 [runtime 配置](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-runtime#configuration)。不要新建 `pi-codex-imagegen` 配置目录；真实 provider/模型连接仍在 Pi 自己的 `models.json` 中定义。
 
 | 设置 | 默认值与含义 |
 | --- | --- |
-| 全局 `enabled` | true；false 不注册图片工具、命令或专用显示 |
+| 全局 `enabled` | true；false 停用生图，仍可打开 `/codex` |
 | 全局 `imageGeneration` | true；false 关闭整项生图，不影响其他能力、图片输入或历史回放 |
 | 全局 `autoEnable` | true；在支持模型自动激活，尊重 Pi 明确禁用 |
 | 全局 `imageModel` | `"gpt-image-2"`；另支持 gpt-image-1.5/gpt-image-1 |
@@ -92,7 +92,7 @@ runtime 持有唯一 schemas 和精确模型目录。agent 目录解析与完整
 }
 ```
 
-这是用户能力选择，不是端点权限证据。全局 false 优先于模型/旧配置；不会改变 Responses mode、transport、compaction 或 Fast。
+这是用户能力选择，不是端点权限证据。全局 false 优先于模型设置；不会改变 Responses mode、transport、compaction 或 Fast。
 
 图片执行**只有 standalone**，不需要 core。hosted 图片和 `directImageApiFallback` 已移除：删除旧 fallback 字段，把旧 hosted profile 改成 standalone 或 false。`directImageApiFallback:true` 会使图片执行保持关闭；明确 hosted profile 会报迁移错误，不偷偷挑其他模型。
 
@@ -110,7 +110,7 @@ runtime 持有唯一 schemas 和精确模型目录。agent 目录解析与完整
 
 新会话/会话替换和 shutdown 会取消后台任务，抑制迟到通知与新的保存；显示 clear 使旧 sink/timer 失效，不回滚已经开始的写入。`latest.png` 是可覆盖镜像，需要保留时使用唯一结果文件。
 
-与 tools兼容重复加载时按能力去重，任意顺序均可；要求兼容的 runtime broker，不保证与旧无 broker 单体混装。
+与 tools 重复加载时按能力去重，任意顺序均可；要求兼容 runtime broker ABI v5，不保证与旧无 broker 单体混装。
 
 扩展拥有 Pi 进程权限，不限制可读参考路径；图片内容与提示会上传到所选服务端，文件和会话可能含敏感数据。离线测试、相似模型名或白名单都不是服务权限保证；认证/限流/通用 404/5xx 不触发备用账号或实现。
 

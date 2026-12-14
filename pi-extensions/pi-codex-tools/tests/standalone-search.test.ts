@@ -31,7 +31,7 @@ function withAgentDir<T>(fn: (agentDir: string) => Promise<T> | T): Promise<T> |
 }
 
 function writeModels(agentDir: string, models: unknown[]): void {
-	const dir = join(agentDir, "extensions", "pi-codex-minimal-tools");
+	const dir = join(agentDir, "extensions", "pi-codex");
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, "models.json"), JSON.stringify({ version: 1, models }));
 }
@@ -185,10 +185,9 @@ test("standalone web search uses Pi's resolved endpoint and header-only auth for
 	writeModels(agentDir, [{
 		id: "custom/search-model",
 		extends: "openai/gpt-5.6-sol",
-		responses: { endpoint: "codex" },
 		tools: { webSearch: { implementation: "standalone", mode: "indexed" } },
 	}]);
-	writeFileSync(join(agentDir, "extensions/pi-codex-minimal-tools/config.json"), JSON.stringify({
+	writeFileSync(join(agentDir, "extensions/pi-codex/config.json"), JSON.stringify({
 		codexRequestExtensions: false,
 		webSearch: { mode: "cached" },
 		endpoint_config: [{ provider: "custom", baseUrl: "https://api.example/v1", webSearch: [] }],

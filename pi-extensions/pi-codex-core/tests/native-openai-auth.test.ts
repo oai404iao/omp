@@ -18,7 +18,7 @@ beforeEach(() => {
 	cwd = mkdtempSync(join(tmpdir(), "pi-native-openai-auth-"));
 	process.env.PI_CODING_AGENT_DIR = cwd;
 	process.env.OPENAI_API_KEY = "sk-environment";
-	const configDir = join(cwd, "extensions", "pi-codex-minimal-tools");
+	const configDir = join(cwd, "extensions", "pi-codex");
 	mkdirSync(configDir, { recursive: true });
 	writeFileSync(join(configDir, "config.json"), JSON.stringify({ webSocketEnabled: false }));
 	globalThis.fetch = async () => { throw new Error("Unexpected network request"); };

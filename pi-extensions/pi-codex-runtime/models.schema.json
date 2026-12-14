@@ -60,11 +60,6 @@
               "type": "boolean",
               "description": "Use this extension's Codex Responses serializer/parser. The Pi model must use api openai-responses or openai-codex-responses."
             },
-            "endpoint": {
-              "enum": ["auto", "openai", "codex"],
-              "deprecated": true,
-              "description": "Legacy openai-codex protocol override only. Other providers follow Pi's api and resolved baseUrl; authentication always comes from Pi."
-            },
             "mode": {
               "enum": ["standard", "lite"],
               "description": "Standard Responses or the internal Codex Responses Lite envelope."
@@ -75,7 +70,7 @@
             },
             "systemPromptPlacement": {
               "const": "developer",
-              "description": "Both Standard and Lite place base instructions in developer input."
+              "description": "Optional. Standard and Lite always use developer input."
             },
             "supportsVerbosity": { "type": "boolean" },
             "defaultVerbosity": { "enum": ["low", "medium", "high"] },
@@ -102,7 +97,7 @@
           "properties": {
             "parallelCalls": {
               "type": "boolean",
-              "description": "Whether the request permits parallel tool calls. Lite always forces false."
+              "description": "Optional. Defaults to true in Standard and is always false in Lite."
             },
             "applyPatch": {
               "description": "Disable apply_patch, expose a JSON function tool, or use the Codex freeform custom tool.",

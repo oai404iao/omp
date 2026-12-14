@@ -13,7 +13,7 @@ import { withCodexSettings } from "../../../tests/codex/support/provider-lifecyc
 for (const [mode, externalWebAccess] of [["cached", false], ["indexed", "indexed"], ["live", true]] as const) {
 	test(`standalone ${mode} search matches the pinned upstream request fields`, async t => {
 		await withCodexSettings({}, async agentDir => {
-			writeFileSync(join(agentDir, "extensions/pi-codex-minimal-tools/models.json"), JSON.stringify({
+			writeFileSync(join(agentDir, "extensions/pi-codex/models.json"), JSON.stringify({
 				version: 1,
 				models: [{
 					id: "fixture/搜索", extends: "openai/gpt-5.6-sol",

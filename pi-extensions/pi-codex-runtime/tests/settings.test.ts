@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -11,11 +11,13 @@ import {
 	settingsDiagnostics,
 	updateConfig,
 } from "@oai404iao/pi-codex-runtime/internal/settings";
+import { codexInstallationIdFor } from "../src/codex-installation.js";
+import { modelsPath } from "../src/model-catalog/catalog.js";
 import { loadModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
 import { SERVICE_TIERS } from "@oai404iao/pi-codex-runtime/internal/service-tier";
 
 function tempDir(): string {
-	return mkdtempSync(join(tmpdir(), "pi-codex-minimal-tools-"));
+	return mkdtempSync(join(tmpdir(), "pi-codex-"));
 }
 
 function withAgentDir<T>(fn: (agentDir: string) => T): T {
@@ -33,7 +35,7 @@ function withAgentDir<T>(fn: (agentDir: string) => T): T {
 }
 
 function writeConfig(agentDir: string, value: unknown): void {
-	const dir = join(agentDir, "extensions", "pi-codex-minimal-tools");
+	const dir = join(agentDir, "extensions", "pi-codex");
 	mkdirSync(dir, { recursive: true });
 	writeFileSync(join(dir, "config.json"), typeof value === "string" ? value : JSON.stringify(value));
 }
@@ -104,18 +106,42 @@ test("global service_tier accepts supported tiers and defaults to null", () => w
 	}
 }));
 
-test("global tool gates intersect legacy settings without changing their precedence", () => withAgentDir(agentDir => {
-	writeConfig(agentDir, { applyPatch: false, webSearch: false, applyPatchEnabled: true, webSearchEnabled: true });
-	const resolved = loadModelSettings({ provider: "openai", id: "gpt-5.5", api: "openai-responses" });
-	assert.ok(resolved.modelProfile?.sources.includes("legacy"));
-	assert.equal(resolved.modelProfile?.effective.tools.applyPatch, "function");
-	assert.equal(resolved.modelProfile?.effective.tools.webSearch && resolved.modelProfile.effective.tools.webSearch.implementation, "hosted");
-	assert.equal(resolved.applyPatchEnabled, false);
-	assert.equal(resolved.webSearchEnabled, false);
-	writeConfig(agentDir, { applyPatch: true, webSearch: true, applyPatchEnabled: false, webSearchEnabled: false });
-	const legacyDisabled = loadModelSettings({ provider: "openai", id: "gpt-5.5", api: "openai-responses" });
-	assert.equal(legacyDisabled.applyPatchEnabled, false);
-	assert.equal(legacyDisabled.webSearchEnabled, false);
+test("only the new configuration directory is read; installation identity stays in place", () => withAgentDir(agentDir => {
+	const old = join(agentDir, "extensions", "pi-codex-minimal-tools");
+	mkdirSync(old, { recursive: true });
+	writeFileSync(join(old, "config.json"), '{"enabled":false}');
+	writeFileSync(join(old, "models.json"), JSON.stringify({ version: 1, models: [{ id: "custom/old" }] }));
+	assert.equal(configPath(), join(agentDir, "extensions", "pi-codex", "config.json"));
+	assert.equal(modelsPath(), join(agentDir, "extensions", "pi-codex", "models.json"));
+	assert.equal(loadSettings().enabled, true);
+	assert.equal(loadModelSettings({ provider: "custom", id: "old" }).modelProfile, undefined);
+	assert.equal(existsSync(configPath()), false);
+	assert.equal(existsSync(modelsPath()), false);
+	const id = "cc255592-9d7c-4397-a3a7-b4978a3b38e0";
+	const identity = join(agentDir, "pi-codex-minimal-tools");
+	mkdirSync(identity);
+	writeFileSync(join(identity, "installation_id"), id);
+	assert.equal(codexInstallationIdFor(), id);
+	assert.equal(existsSync(join(agentDir, "pi-codex", "installation_id")), false);
+}));
+
+test("every legacy global is diagnosed without changing model resolution", () => withAgentDir(agentDir => {
+	const model = { provider: "openai", api: "openai-responses", id: "gpt-5.6-sol" };
+	const original = loadModelSettings(model);
+	const legacy = {
+		nativeProviderTools: false, openaiTransport: "sse", openaiWebSocketPrewarm: false,
+		compactionMode: "pi", requestProfile: { responsesMode: "standard" }, apiKeyMode: false,
+		webSearchEnabled: false, applyPatchEnabled: false, additionalModelIds: ["custom/old"],
+	};
+	writeConfig(agentDir, legacy);
+	assert.deepEqual(loadSettings(), DEFAULT_SETTINGS);
+	assert.deepEqual(loadModelSettings(model), original);
+	assert.equal(loadModelSettings({ provider: "custom", id: "old" }).modelProfile, undefined);
+	const warnings = settingsDiagnostics();
+	assert.equal(warnings.length, 9);
+	for (const key of Object.keys(legacy)) {
+		assert.ok(warnings.some(line => line.includes(`"${key}" is a legacy config.json setting and is ignored;`)), key);
+	}
 }));
 
 test("settingsDiagnostics reports malformed config.json", () => {
@@ -123,67 +149,29 @@ test("settingsDiagnostics reports malformed config.json", () => {
 		writeConfig(agentDir, "{");
 		const diagnostics = settingsDiagnostics();
 		assert.equal(diagnostics.length, 1);
-		assert.match(diagnostics[0]!, /extensions[/\\]pi-codex-minimal-tools[/\\]config\.json/);
+		assert.match(diagnostics[0]!, /extensions[/\\]pi-codex[/\\]config\.json/);
 	});
 });
 
-test("loadSettings reads package config and nested request profile", () => {
-	withAgentDir((agentDir) => {
-		writeConfig(agentDir, {
-			autoEnable: false,
-			webSocketEnabled: false,
-			apiKeyMode: true,
-			openaiTransport: "websocket-cached",
-			openaiWebSocketPrewarm: false,
-			service_tier: "priority",
-			imageOutputDir: "custom-images",
-			imageModel: "gpt-image-1",
-			webSearchEnabled: true,
-			additionalModelIds: [
-				" openai/deepseek-v4-flash ",
-				"OPENAI/deepseek-v4-flash",
-				"invalid",
-			],
-			compactionMode: "responses",
-			requestProfile: {
-				responsesMode: "standard",
-				reasoningSummary: "detailed",
-				systemPromptPlacement: "developer",
-				patchTransport: "function",
-				supportsHostedTools: false,
-				supportsParallelTools: false,
-			},
-		});
-		const settings = loadSettings();
-		assert.equal(settings.autoEnable, false);
-		assert.equal(settings.webSocketEnabled, false);
-		assert.equal(settings.apiKeyMode, true);
-		assert.equal(settings.openaiTransport, "websocket-cached");
-		assert.equal(settings.openaiWebSocketPrewarm, false);
-		assert.equal(settings.service_tier, "priority");
-		assert.equal(settings.imageOutputDir, "custom-images");
-		assert.equal(settings.imageModel, "gpt-image-1");
-		assert.equal(settings.webSearchEnabled, true);
-		assert.deepEqual(settings.additionalModelIds, ["openai/deepseek-v4-flash"]);
-		assert.equal(settings.compactionMode, "responses");
-		assert.deepEqual(settings.requestProfile, {
-			responsesMode: "standard",
-			reasoningSummary: "detailed",
-			systemPromptPlacement: "developer",
-			patchTransport: "function",
-			supportsHostedTools: false,
-			supportsParallelTools: false,
-		});
-		assert.equal(settings.applyPatchEnabled, true);
+test("loadSettings reads package settings and rejects invalid presentation values", () => withAgentDir(agentDir => {
+	writeConfig(agentDir, {
+		autoEnable: false, webSocketEnabled: false, service_tier: "priority",
+		imageOutputDir: "custom-images", imageModel: "gpt-image-1",
 	});
-});
+	assert.deepEqual(loadSettings(), {
+		...DEFAULT_SETTINGS, autoEnable: false, webSocketEnabled: false, service_tier: "priority",
+		imageOutputDir: "custom-images", imageModel: "gpt-image-1",
+	});
+	writeConfig(agentDir, { imageModel: "bad-model", glyphStyle: "bad-style" });
+	assert.deepEqual(loadSettings(), DEFAULT_SETTINGS);
+}));
 
 test("removed execution paths require migration without unloading checkpoint protection", () => withAgentDir(agentDir => {
 	writeConfig(agentDir, { directImageApiFallback: true });
 	assert.equal(loadSettings().imageGeneration, false);
 	assert.ok(settingsDiagnostics().some(line => line.includes("directImageApiFallback was removed")));
 	writeConfig(agentDir, { compactionMode: "responses-compact" });
-	assert.equal(loadSettings().compactionMode, "pi");
+	assert.equal(loadModelSettings({ provider: "openai", id: "gpt-5.5" }).compactionMode, "pi");
 	assert.ok(settingsDiagnostics().some(line => line.includes("responses-compact was removed")));
 	assert.match(loadModelSettings({ provider: "openai", id: "gpt-5.5" }).requestBlockedReason ?? "", /responses-compact was removed/);
 }));
@@ -192,14 +180,14 @@ test("updateConfig preserves existing keys and writes the service tier default",
 	withAgentDir((agentDir) => {
 		writeConfig(agentDir, {
 			$schema: "/tmp/config.schema.json",
-			webSearchEnabled: true,
+			webSearch: true,
 		});
 		updateConfig({
 			service_tier: "flex",
 		});
 		const raw = JSON.parse(readFileSync(configPath(), "utf8"));
 		assert.equal(raw.$schema, "/tmp/config.schema.json");
-		assert.equal(raw.webSearchEnabled, true);
+		assert.equal(raw.webSearch, true);
 		assert.equal(raw.service_tier, "flex");
 		assert.equal(loadSettings().service_tier, "flex");
 	});
@@ -210,38 +198,5 @@ test("updateConfig refuses to overwrite malformed config", () => {
 		writeConfig(agentDir, "{");
 		assert.throws(() => updateConfig({ service_tier: "priority" }), /Cannot update malformed config/);
 		assert.equal(readFileSync(configPath(), "utf8"), "{");
-	});
-});
-
-test("loadSettings migrates the old context-management compaction name", () => {
-	withAgentDir((agentDir) => {
-		writeConfig(agentDir, {
-			compactionMode: "responses-context-management",
-		});
-		assert.equal(loadSettings().compactionMode, "responses");
-	});
-});
-
-test("loadSettings accepts Lite with custom patch transport", () => {
-	withAgentDir((agentDir) => {
-		writeConfig(agentDir, {
-			imageModel: "bad-model",
-			glyphStyle: "bad-style",
-			openaiTransport: "bad-transport",
-			requestProfile: {
-				responsesMode: "lite",
-				reasoningSummary: "concise",
-				patchTransport: "custom",
-			},
-		});
-		const settings = loadSettings();
-		assert.equal(settings.imageModel, DEFAULT_SETTINGS.imageModel);
-		assert.equal(settings.glyphStyle, DEFAULT_SETTINGS.glyphStyle);
-		assert.equal(settings.openaiTransport, DEFAULT_SETTINGS.openaiTransport);
-		assert.deepEqual(settings.requestProfile, {
-			responsesMode: "lite",
-			reasoningSummary: "concise",
-			patchTransport: "custom",
-		});
 	});
 });

@@ -1,7 +1,7 @@
 import { collapseSystemMessages, type Api, type TranscriptContext, type Model, type SimpleStreamOptions } from "@earendil-works/pi-ai";
 // Pi's extension loader maps pi-ai imports to a compatibility facade, which does not resolve API subpaths.
 import { streamSimpleOpenAICodexResponses, streamSimpleOpenAIResponses } from "@earendil-works/pi-ai/compat";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { installCodexIdentityLifecycle } from "@oai404iao/pi-codex-runtime/internal/codex-identity-extension";
 import { currentCodexTurn, resolveCodexRequestIdentity } from "@oai404iao/pi-codex-runtime/internal/codex-wire-identity";
 import { loadModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
@@ -18,10 +18,11 @@ export function registerResponsesProviderRuntime(
 	pi: ExtensionAPI,
 	options: { getCurrentCwd: () => string; ownsNativeTool?: OpenAIResponsesProviderController["ownsNativeTool"]; getToolProtocols?: ToolProtocolSnapshot },
 	presentation?: ProviderPresentation,
-): OpenAIResponsesProviderController {
+): OpenAIResponsesProviderController & { syncForConfigChange(ctx: ExtensionContext): void } {
 	installCodexIdentityLifecycle(pi);
 	const prewarm = createStartupPrewarmLifecycle(pi, options.ownsNativeTool, options.getToolProtocols);
 	let selectedModel: Model<Api> | undefined;
+	let selectedProfileHash: string | undefined;
 	const streamSimple = <TApi extends Api>(model: Model<TApi>, context: TranscriptContext, streamOptions?: SimpleStreamOptions) => {
 		const settings = loadModelSettings(model, options.getCurrentCwd());
 		if (
@@ -53,10 +54,10 @@ export function registerResponsesProviderRuntime(
 		pi.registerProvider(provider, { api, streamSimple });
 		registeredProviderApis.set(provider, api);
 	};
-	const ensureProviderShimForModel = (model: Model<Api> | undefined, cwd?: string): void => {
-		if (!model) return;
+	const ensureProviderShimForModel = (model: Model<Api> | undefined, cwd?: string, settings = loadModelSettings(model, cwd)): void => {
 		selectedModel = model;
-		const settings = loadModelSettings(model, cwd);
+		selectedProfileHash = settings.modelProfileHash;
+		if (!model) return;
 		if (
 			!settings.enabled
 			|| !settings.modelProfile?.effective.enabled
@@ -98,6 +99,14 @@ export function registerResponsesProviderRuntime(
 	presentation?.registerRenderers();
 
 	return {
+		syncForConfigChange(ctx) {
+			const settings = loadModelSettings(ctx.model, ctx.cwd);
+			if (!settings.enabled || !settings.webSocketEnabled || settings.modelProfileHash !== selectedProfileHash) {
+				prewarm.reset();
+				closeProviderWebSocketSessions(ctx.sessionManager?.getSessionId?.());
+			}
+			ensureProviderShimForModel(ctx.model, ctx.cwd, settings);
+		},
 		ownsNativeTool: options.ownsNativeTool,
 		getToolProtocols: options.getToolProtocols,
 		getCurrentTurnId(sessionId) {

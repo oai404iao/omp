@@ -1,5 +1,5 @@
 import type { ProviderHeaders } from "@earendil-works/pi-ai";
-import type { ModelIdentityLike, ResponsesEndpoint } from "./model-catalog/types.js";
+import type { ModelIdentityLike } from "./model-catalog/types.js";
 import {
 	isProviderHeaderSuppressed,
 	mergeProviderHeaders,
@@ -18,14 +18,9 @@ export interface CodexRequestAuth {
 	baseUrl?: string;
 }
 
-export type ResponsesProtocol = Exclude<ResponsesEndpoint, "auto">;
+export type ResponsesProtocol = "openai" | "codex";
 
-export function responsesProtocol(
-	model: ModelIdentityLike | undefined,
-	legacyEndpoint: ResponsesEndpoint = "auto",
-): ResponsesProtocol {
-	// Only the frozen legacy provider honors plugin-owned endpoint overrides.
-	if (model?.provider === "openai-codex" && legacyEndpoint !== "auto") return legacyEndpoint;
+export function responsesProtocol(model: ModelIdentityLike | undefined): ResponsesProtocol {
 	if (model?.api) return model.api === "openai-codex-responses" ? "codex" : "openai";
 	return model?.provider === "openai-codex" ? "codex" : "openai";
 }

@@ -2,40 +2,23 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-	DEFAULT_SETTINGS,
 	configDir,
-	getSettingsSource,
-	loadSettings,
 	type CodexMinimalToolsSettings,
 } from "../settings.js";
 import { resolveCodexRequestProfile } from "../codex-request-profile.js";
-import { sanitizeServiceTierCostMultipliers, sanitizeWebSearch } from "./profile-options.js";
-import type {
-	EffectiveModelProfile,
-	ModelCatalogFile,
-	ModelIdentityLike,
-	ModelProfilePatch,
-	ModelProfileSource,
-	NativeCompactionMode,
-	ReasoningSummary,
-	ResolvedModelProfile,
-	ResponsesEndpoint,
-	ResponsesMode,
-	ResponsesProfilePatch,
-	ResponsesTransport,
-	SystemPromptPlacement,
-	WebSearchContentType,
-} from "./types.js";
+import { isRecord, normalizeId, parseCatalog, removedHostedImagePatches } from "./parse.js";
+export { normalizeId } from "./parse.js";
+import type { EffectiveModelProfile, ModelCatalogFile, ModelIdentityLike, ModelProfilePatch, ModelProfileSource, ResolvedModelProfile } from "./types.js";
 
 export const MODELS_FILE_NAME = "models.json";
 
 type JsonRecord = Record<string, unknown>;
-const removedHostedImagePatches = new WeakSet<ModelProfilePatch>();
 
 interface CatalogEntry {
 	patch: ModelProfilePatch;
 	sources: ModelProfileSource[];
 	removedHostedImageGeneration?: boolean;
+	explicitParallelCalls?: boolean;
 }
 
 interface LoadedCatalog {
@@ -49,10 +32,9 @@ const SAFE_PROFILE: EffectiveModelProfile = {
 	enabled: true,
 	responses: {
 		providerShim: false,
-		endpoint: "auto",
 		mode: "standard",
 		reasoningSummary: "auto",
-	systemPromptPlacement: "developer",
+		systemPromptPlacement: "developer",
 		transport: "sse",
 		websocketPrewarm: false,
 		supportsVerbosity: false,
@@ -70,180 +52,8 @@ const SAFE_PROFILE: EffectiveModelProfile = {
 
 const BUNDLED_CATALOG = parseBundledCatalog();
 
-function isRecord(value: unknown): value is JsonRecord {
-	return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-function diagnoseUnknownKeys(
-	value: JsonRecord,
-	allowed: readonly string[],
-	path: string,
-	diagnostics: string[],
-): void {
-	const allowedKeys = new Set(allowed);
-	for (const key of Object.keys(value)) {
-		if (!allowedKeys.has(key)) diagnostics.push(`${path}: unknown property ${key}`);
-	}
-}
-
-function normalizeId(value: string): string {
-	return value.trim().toLowerCase();
-}
-
-function validModelId(value: unknown): value is string {
-	return typeof value === "string" && /^[^\s/]+\/\S+$/.test(value.trim());
-}
-
-function stringEnum<T extends string>(value: unknown, values: readonly T[]): T | undefined {
-	return typeof value === "string" && values.includes(value as T) ? value as T : undefined;
-}
-
-function sanitizeResponses(
-	value: unknown,
-	path: string,
-	diagnostics: string[],
-): ResponsesProfilePatch | undefined {
-	if (value === undefined) return undefined;
-	if (!isRecord(value)) {
-		diagnostics.push(`${path}: responses must be an object`);
-		return undefined;
-	}
-	diagnoseUnknownKeys(
-		value,
-		["providerShim", "endpoint", "mode", "reasoningSummary", "systemPromptPlacement", "transport", "websocketPrewarm",
-			"supportsVerbosity", "defaultVerbosity", "defaultReasoningEffort", "supportsReasoningSummary"],
-		`${path}.responses`,
-		diagnostics,
-	);
-	const result: ResponsesProfilePatch = {};
-	if (typeof value.providerShim === "boolean") result.providerShim = value.providerShim;
-	else if (value.providerShim !== undefined) diagnostics.push(`${path}: responses.providerShim must be boolean`);
-	const endpoint = stringEnum<ResponsesEndpoint>(value.endpoint, ["auto", "openai", "codex"]);
-	if (endpoint) result.endpoint = endpoint;
-	else if (value.endpoint !== undefined) diagnostics.push(`${path}: invalid responses.endpoint`);
-	const mode = stringEnum<ResponsesMode>(value.mode, ["standard", "lite"]);
-	if (mode) result.mode = mode;
-	else if (value.mode !== undefined) diagnostics.push(`${path}: invalid responses.mode`);
-	const reasoningSummary = stringEnum<ReasoningSummary>(
-		value.reasoningSummary,
-		["auto", "concise", "detailed", "none"],
-	);
-	if (reasoningSummary) result.reasoningSummary = reasoningSummary;
-	else if (value.reasoningSummary !== undefined) diagnostics.push(`${path}: invalid responses.reasoningSummary`);
-	const placement = stringEnum<SystemPromptPlacement>(value.systemPromptPlacement, ["instructions", "developer"]);
-	if (placement) result.systemPromptPlacement = placement;
-	else if (value.systemPromptPlacement !== undefined) diagnostics.push(`${path}: invalid responses.systemPromptPlacement`);
-	const transport = stringEnum<ResponsesTransport>(value.transport, ["sse", "websocket", "websocket-cached", "auto"]);
-	if (transport) result.transport = transport;
-	else if (value.transport !== undefined) diagnostics.push(`${path}: invalid responses.transport`);
-	if (typeof value.websocketPrewarm === "boolean") result.websocketPrewarm = value.websocketPrewarm;
-	else if (value.websocketPrewarm !== undefined) diagnostics.push(`${path}: responses.websocketPrewarm must be boolean`);
-	for (const key of ["supportsVerbosity", "supportsReasoningSummary"] as const) {
-		if (typeof value[key] === "boolean") result[key] = value[key];
-		else if (value[key] !== undefined) diagnostics.push(`${path}: responses.${key} must be boolean`);
-	}
-	const verbosity = stringEnum(value.defaultVerbosity, ["low", "medium", "high"] as const);
-	if (verbosity) result.defaultVerbosity = verbosity;
-	else if (value.defaultVerbosity !== undefined) diagnostics.push(`${path}: invalid defaultVerbosity`);
-	const effort = stringEnum(value.defaultReasoningEffort, ["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
-	if (effort) result.defaultReasoningEffort = effort;
-	else if (value.defaultReasoningEffort !== undefined) diagnostics.push(`${path}: invalid defaultReasoningEffort`);
-	return result;
-}
-
-function sanitizeProfile(
-	value: unknown,
-	path: string,
-	diagnostics: string[],
-): ModelProfilePatch | undefined {
-	if (!isRecord(value)) {
-		diagnostics.push(`${path}: model entry must be an object`);
-		return undefined;
-	}
-	diagnoseUnknownKeys(
-		value,
-		["id", "extends", "enabled", "responses", "tools", "compaction", "serviceTierCostMultipliers"],
-		path,
-		diagnostics,
-	);
-	if (!validModelId(value.id)) {
-		diagnostics.push(`${path}: id must be an exact provider/model id`);
-		return undefined;
-	}
-	const id = value.id.trim();
-	const result: ModelProfilePatch = { id };
-	if (value.extends !== undefined) {
-		if (validModelId(value.extends)) result.extends = value.extends.trim();
-		else diagnostics.push(`${path}: extends must be an exact provider/model id`);
-	}
-	if (typeof value.enabled === "boolean") result.enabled = value.enabled;
-	else if (value.enabled !== undefined) diagnostics.push(`${path}: enabled must be boolean`);
-	const responses = sanitizeResponses(value.responses, path, diagnostics);
-	if (responses) result.responses = responses;
-	if (value.tools !== undefined) {
-		if (!isRecord(value.tools)) {
-			diagnostics.push(`${path}: tools must be an object`);
-		} else {
-			diagnoseUnknownKeys(
-				value.tools,
-				["parallelCalls", "applyPatch", "webSearch", "imageGeneration"],
-				`${path}.tools`,
-				diagnostics,
-			);
-			const tools: NonNullable<ModelProfilePatch["tools"]> = {};
-			if (typeof value.tools.parallelCalls === "boolean") tools.parallelCalls = value.tools.parallelCalls;
-			else if (value.tools.parallelCalls !== undefined) diagnostics.push(`${path}: tools.parallelCalls must be boolean`);
-			if (value.tools.applyPatch === false || value.tools.applyPatch === "function" || value.tools.applyPatch === "custom") {
-				tools.applyPatch = value.tools.applyPatch;
-			} else if (value.tools.applyPatch !== undefined) {
-				diagnostics.push(`${path}: tools.applyPatch must be false, function, or custom`);
-			}
-			const webSearch = sanitizeWebSearch(value.tools.webSearch, path, diagnostics);
-			if (webSearch !== undefined) tools.webSearch = webSearch;
-			if (
-				value.tools.imageGeneration === false
-				|| value.tools.imageGeneration === "standalone"
-			) {
-				tools.imageGeneration = value.tools.imageGeneration;
-			} else if (value.tools.imageGeneration !== undefined) {
-				diagnostics.push(`${path}: ${value.id}: tools.imageGeneration must be false or standalone; hosted image generation was removed`);
-				tools.imageGeneration = false;
-				removedHostedImagePatches.add(result);
-			}
-			result.tools = tools;
-		}
-	}
-	const compaction = stringEnum<NativeCompactionMode>(value.compaction, ["pi", "responses"]);
-	if (compaction) result.compaction = compaction;
-	else if (value.compaction !== undefined) {
-		diagnostics.push(`${path}: invalid compaction mode; responses-compact was removed`);
-		result.compaction = "pi";
-	}
-	const multipliers = sanitizeServiceTierCostMultipliers(value.serviceTierCostMultipliers, path, diagnostics);
-	if (multipliers !== undefined) result.serviceTierCostMultipliers = multipliers;
-	return result;
-}
-
-function parseCatalog(value: unknown, path: string): { models: ModelProfilePatch[]; diagnostics: string[] } {
-	const diagnostics: string[] = [];
-	if (!isRecord(value)) return { models: [], diagnostics: [`${path}: root value must be an object`] };
-	diagnoseUnknownKeys(value, ["$schema", "version", "models"], path, diagnostics);
-	if (value.version !== 1) return { models: [], diagnostics: [`${path}: version must be 1`] };
-	if (!Array.isArray(value.models)) return { models: [], diagnostics: [...diagnostics, `${path}: models must be an array`] };
-	const models: ModelProfilePatch[] = [];
-	const seen = new Set<string>();
-	for (const [index, candidate] of value.models.entries()) {
-		const profile = sanitizeProfile(candidate, `${path}: models[${index}]`, diagnostics);
-		if (!profile) continue;
-		const key = normalizeId(profile.id);
-		if (seen.has(key)) {
-			diagnostics.push(`${path}: duplicate model id ${profile.id}`);
-			continue;
-		}
-		seen.add(key);
-		models.push(profile);
-	}
-	return { models, diagnostics };
+export function bundledEntry(id: string) {
+	return BUNDLED_CATALOG.find(entry => normalizeId(entry.id) === normalizeId(id));
 }
 
 function parseBundledCatalog(): ModelProfilePatch[] {
@@ -294,19 +104,21 @@ function loadUserCatalog(): { models: ModelProfilePatch[]; diagnostics: string[]
 	}
 }
 
-function buildCatalog(): LoadedCatalog {
+export function buildCatalog(user = loadUserCatalog()): LoadedCatalog {
 	const entries = new Map<string, CatalogEntry>();
 	for (const patch of BUNDLED_CATALOG) {
 		entries.set(normalizeId(patch.id), { patch, sources: ["bundled"] });
 	}
-	const user = loadUserCatalog();
 	for (const patch of user.models) {
 		const key = normalizeId(patch.id);
 		const existing = entries.get(key);
+		const merged = existing ? mergeProfilePatches(existing.patch, patch) : patch;
+		if (patch.extends && patch.enabled === undefined) delete merged.enabled;
 		entries.set(key, {
-			patch: existing ? mergeProfilePatches(existing.patch, patch) : patch,
+			patch: merged,
 			sources: existing ? ["bundled", "user"] : ["user"],
 			removedHostedImageGeneration: removedHostedImagePatches.has(patch),
+			explicitParallelCalls: patch.tools?.parallelCalls,
 		});
 	}
 
@@ -381,6 +193,7 @@ function profileHash(profile: EffectiveModelProfile): string {
 function normalizeProfile(
 	patch: ModelProfilePatch,
 	diagnostics: string[],
+	explicitParallelCalls?: boolean,
 ): EffectiveModelProfile {
 	const effective: EffectiveModelProfile = {
 		enabled: patch.enabled ?? SAFE_PROFILE.enabled,
@@ -399,7 +212,9 @@ function normalizeProfile(
 	}
 
 	if (effective.responses.mode === "lite") {
-		effective.responses.systemPromptPlacement = "developer";
+		if (explicitParallelCalls) {
+			diagnostics.push(`${patch.id}: Responses Lite disables parallel tool calls; tools.parallelCalls was normalized to false`);
+		}
 		effective.tools.parallelCalls = false;
 		if (effective.tools.webSearch && effective.tools.webSearch.implementation === "hosted") {
 			diagnostics.push(`${patch.id}: Responses Lite cannot use hosted web search; webSearch was disabled`);
@@ -433,123 +248,24 @@ function modelId(model: ModelIdentityLike | undefined): string | undefined {
 	return provider && id ? `${provider}/${id}` : undefined;
 }
 
-function valuesDiffer(left: unknown, right: unknown): boolean {
-	return JSON.stringify(stableValue(left)) !== JSON.stringify(stableValue(right));
-}
-
-function legacySettingsRecord(settings: CodexMinimalToolsSettings): JsonRecord {
-	const source = getSettingsSource(settings);
-	if (source) return source;
-	const record: JsonRecord = {};
-	for (const key of [
-		"nativeProviderTools",
-		"openaiTransport",
-		"openaiWebSocketPrewarm",
-		"compactionMode",
-		"requestProfile",
-		"webSearchEnabled",
-		"applyPatchEnabled",
-		"additionalModelIds",
-	] as const) {
-		if (valuesDiffer(settings[key], DEFAULT_SETTINGS[key])) record[key] = settings[key];
-	}
-	return record;
-}
-
-function nativeProvider(model: ModelIdentityLike | undefined): boolean {
-	return model?.provider === "openai" || model?.provider === "openai-codex";
-}
-
-function legacyProfilePatch(
-	model: ModelIdentityLike,
-	settings: CodexMinimalToolsSettings,
-	existing: ModelProfilePatch | undefined,
-): ModelProfilePatch | undefined {
-	const id = modelId(model);
-	if (!id) return undefined;
-	const raw = legacySettingsRecord(settings);
-	const additional = Array.isArray(raw.additionalModelIds)
-		&& raw.additionalModelIds.some((candidate) => typeof candidate === "string" && normalizeId(candidate) === normalizeId(id));
-	if (!existing && !additional) return undefined;
-	const legacyKeys = [
-		"nativeProviderTools",
-		"openaiTransport",
-		"openaiWebSocketPrewarm",
-		"requestProfile",
-		"webSearchEnabled",
-		"applyPatchEnabled",
-		"additionalModelIds",
-	];
-	const legacyMode = additional || legacyKeys.some((key) => Object.hasOwn(raw, key))
-		|| (model.provider === "openai-codex" && (Object.hasOwn(raw, "apiKeyMode") || settings.apiKeyMode));
-	if (!legacyMode) return Object.hasOwn(raw, "compactionMode")
-		? { id, compaction: settings.compactionMode } : undefined;
-
-	const fullId = normalizeId(id);
-	const oldExtendedToolModel = /^openai\/gpt-5(?:$|[.-])/.test(fullId) || additional;
-	const requestProfile = resolveCodexRequestProfile(settings.requestProfile);
-	const rawRequestProfile = isRecord(raw.requestProfile) ? raw.requestProfile : undefined;
-	const explicitPatchTransport = rawRequestProfile?.patchTransport === "function"
-		|| rawRequestProfile?.patchTransport === "custom";
-	const patchSupportedByCatalog = existing?.tools?.applyPatch !== false
-		&& existing?.tools?.applyPatch !== undefined;
-	const hostedTools = settings.nativeProviderTools
-		&& requestProfile.supportsHostedTools
-		&& nativeProvider(model);
-	const existingWebSearch = existing?.tools?.webSearch;
-	const contentTypes: WebSearchContentType[] = existingWebSearch
-		? existingWebSearch.contentTypes ?? ["text"]
-		: ["text"];
-
-	return {
-		id,
-		enabled: existing?.enabled !== false,
-		responses: {
-			providerShim: nativeProvider(model) || existing?.responses?.providerShim === true,
-			...(model.provider === "openai-codex"
-				? { endpoint: settings.apiKeyMode ? "openai" as const : "codex" as const }
-				: {}),
-			mode: requestProfile.responsesMode,
-			reasoningSummary: requestProfile.reasoningSummary,
-			systemPromptPlacement: requestProfile.systemPromptPlacement,
-			transport: settings.openaiTransport,
-			websocketPrewarm: settings.openaiWebSocketPrewarm,
-		},
-		tools: {
-			parallelCalls: requestProfile.supportsParallelTools,
-			applyPatch: settings.applyPatchEnabled
-				&& (oldExtendedToolModel || (explicitPatchTransport && patchSupportedByCatalog))
-				? requestProfile.patchTransport
-				: false,
-			webSearch: settings.webSearchEnabled && hostedTools && oldExtendedToolModel
-				? { ...(existingWebSearch || {}), implementation: "hosted", contentTypes: [...contentTypes] }
-				: false,
-		},
-		compaction: settings.compactionMode,
-	};
-}
-
 export function resolveModelProfile(
 	model: ModelIdentityLike | undefined,
 	options: { settings?: CodexMinimalToolsSettings } = {},
 ): ResolvedModelProfile | undefined {
 	const id = modelId(model);
-	if (!id || !model) return undefined;
-	const catalog = buildCatalog();
+	return id ? resolveEntryProfile(buildCatalog(), id) : undefined;
+}
+
+function resolveEntryProfile(catalog: LoadedCatalog, id: string): ResolvedModelProfile | undefined {
 	const key = normalizeId(id);
-	const catalogPatch = catalog.resolved.get(key);
-	const settings = options.settings ?? loadSettings();
-	const legacy = legacyProfilePatch(model, settings, catalogPatch);
-	if (!catalogPatch && !legacy) return undefined;
-	const patch = legacy
-		? deepMerge(catalogPatch ?? { id }, legacy)
-		: catalogPatch as ModelProfilePatch;
+	const patch = catalog.resolved.get(key);
+	if (!patch) return undefined;
 	const diagnostics = [...catalog.diagnostics];
-	const effective = normalizeProfile(patch, diagnostics);
-	const sources = [...(catalog.entries.get(key)?.sources ?? []), ...(legacy ? ["legacy" as const] : [])];
+	const entry = catalog.entries.get(key)!;
+	const effective = normalizeProfile(patch, diagnostics, entry.explicitParallelCalls);
 	return {
 		id,
-		sources: [...new Set(sources)],
+		sources: entry.sources,
 		profileHash: profileHash(effective),
 		effective,
 		diagnostics,
@@ -561,22 +277,9 @@ export function listResolvedModelProfiles(
 	options: { settings?: CodexMinimalToolsSettings } = {},
 ): ResolvedModelProfile[] {
 	const catalog = buildCatalog();
-	const settings = options.settings ?? loadSettings();
 	const profiles: ResolvedModelProfile[] = [];
 	for (const entry of catalog.resolved.values()) {
-		const slash = entry.id.indexOf("/");
-		const provider = entry.id.slice(0, slash);
-		const id = entry.id.slice(slash + 1);
-		const resolved = resolveModelProfile({ provider, id }, { settings });
-		if (resolved) profiles.push(resolved);
-	}
-	for (const additional of settings.additionalModelIds) {
-		if (profiles.some((profile) => normalizeId(profile.id) === normalizeId(additional))) continue;
-		const slash = additional.indexOf("/");
-		const resolved = resolveModelProfile({
-			provider: additional.slice(0, slash),
-			id: additional.slice(slash + 1),
-		}, { settings });
+		const resolved = resolveEntryProfile(catalog, entry.id);
 		if (resolved) profiles.push(resolved);
 	}
 	return profiles;

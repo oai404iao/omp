@@ -69,3 +69,13 @@ test("model schema offers only named service tiers with positive multipliers", (
 	));
 	assert.deepEqual(propertySchema(["$defs", "serviceTierCostMultiplier"]), { type: "number", exclusiveMinimum: 0 });
 });
+
+test("bundled profiles omit removed and inferred fields", () => {
+	const catalog = JSON.parse(readFileSync(new URL("../src/model-catalog/default-models.json", import.meta.url), "utf8"));
+	assert.equal(containsKey(schema, "endpoint"), false);
+	assert.equal(containsKey(catalog, "endpoint"), false);
+	assert.equal(containsKey(catalog, "systemPromptPlacement"), false);
+	for (const model of catalog.models.filter((entry: any) => entry.responses?.mode === "lite")) {
+		assert.equal(model.tools?.parallelCalls, undefined, model.id);
+	}
+});

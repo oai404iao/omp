@@ -24,7 +24,8 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": ">=1.5.2",
-    "@earendil-works/pi-coding-agent": ">=1.5.2"
+    "@earendil-works/pi-coding-agent": ">=1.5.2",
+    "@earendil-works/pi-tui": ">=1.5.2"
   },
   "peerDependenciesMeta": {
     "@earendil-works/pi-ai": {
@@ -32,12 +33,16 @@
     },
     "@earendil-works/pi-coding-agent": {
       "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
     }
   },
   "dependencies": {},
   "devDependencies": {
     "@earendil-works/pi-ai": "1.5.2",
     "@earendil-works/pi-coding-agent": "1.5.2",
+    "@earendil-works/pi-tui": "1.5.2",
     "@types/node": "^26.6.6",
     "openai": "7.65.0",
     "tsx": "^4.23.15",

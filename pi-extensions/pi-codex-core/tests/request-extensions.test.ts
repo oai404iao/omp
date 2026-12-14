@@ -13,7 +13,7 @@ import { mapCodexEvents } from "../src/providers/openai-codex/events.js";
 afterEach(() => { closeProviderWebSocketSessions(); resetCodexWireState(); });
 
 test("wire-off WebSocket frames have no generated metadata and do not share enhanced continuation", () =>
-	withCodexSettings({ codexRequestExtensions: false, openaiTransport: "websocket", compactionMode: "pi" }, async cwd => {
+	withCodexSettings({ codexRequestExtensions: false, models: [{ id: "openai/gpt-5.5", responses: { transport: "websocket" }, compaction: "pi" }] }, async cwd => {
 		resetCodexWireState();
 		const server = await startWebSocketServer([
 			() => successEvents("off-1"), () => successEvents("on-2"), () => successEvents("off-3"),

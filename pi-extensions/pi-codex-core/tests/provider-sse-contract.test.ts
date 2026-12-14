@@ -16,9 +16,9 @@ const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 let agentDir: string | undefined;
 beforeEach(() => {
 	agentDir = mkdtempSync(join(tmpdir(), "pi-codex-sse-contract-"));
-	const configDir = join(agentDir, "extensions", "pi-codex-minimal-tools");
+	const configDir = join(agentDir, "extensions", "pi-codex");
 	mkdirSync(configDir, { recursive: true });
-	writeFileSync(join(configDir, "config.json"), JSON.stringify({ openaiTransport: "sse" }));
+	writeFileSync(join(configDir, "config.json"), JSON.stringify({ webSocketEnabled: false }));
 	process.env.PI_CODING_AGENT_DIR = agentDir;
 	globalThis.fetch = async () => { throw new Error("Unexpected fetch in offline test"); };
 });

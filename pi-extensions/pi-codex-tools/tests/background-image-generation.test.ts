@@ -53,7 +53,7 @@ test("selectCodexImageModel prefers current catalog-capable model and registry f
 }));
 
 test("removed hosted configuration fails rather than silently selecting a different model", () => withAgentDir(() => {
-	const directory = join(process.env.PI_CODING_AGENT_DIR!, "extensions", "pi-codex-minimal-tools");
+	const directory = join(process.env.PI_CODING_AGENT_DIR!, "extensions", "pi-codex");
 	mkdirSync(directory, { recursive: true });
 	writeFileSync(join(directory, "models.json"), JSON.stringify({
 		version: 1, models: [

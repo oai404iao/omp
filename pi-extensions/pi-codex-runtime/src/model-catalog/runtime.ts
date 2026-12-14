@@ -17,6 +17,13 @@ import type {
 } from "./types.js";
 
 export interface ResolvedCodexModelSettings extends CodexMinimalToolsSettings {
+	nativeProviderTools: boolean;
+	openaiTransport: "sse" | "websocket" | "websocket-cached" | "auto";
+	openaiWebSocketPrewarm: boolean;
+	compactionMode: "pi" | "responses";
+	requestProfile: CodexRequestProfileOverride;
+	webSearchEnabled: boolean;
+	applyPatchEnabled: boolean;
 	responsesEndpoint: ResponsesProtocol;
 	requestDiagnostics: string[];
 	requestBlockedReason?: string;
@@ -53,13 +60,13 @@ function resolveModelSettings(
 			requestProfile: {
 				responsesMode: "standard",
 				reasoningSummary: "auto",
-			systemPromptPlacement: "developer",
+				systemPromptPlacement: "developer",
 				patchTransport: "function",
 				supportsHostedTools: false,
 				supportsParallelTools: true,
 			},
 			responsesEndpoint: responsesProtocol(model),
-			requestDiagnostics: requestConfigurationDiagnostics(model, baseSettings),
+			requestDiagnostics: requestConfigurationDiagnostics(model),
 			imageGeneration: false,
 			webSearchEnabled: false,
 			applyPatchEnabled: false,
@@ -105,8 +112,8 @@ function resolveModelSettings(
 			&& effective.responses.websocketPrewarm,
 		compactionMode: providerShimActive ? effective.compaction : "pi",
 		requestProfile,
-		responsesEndpoint: responsesProtocol(model, effective.responses.endpoint),
-		requestDiagnostics: requestConfigurationDiagnostics(model, baseSettings, effective.responses.endpoint),
+		responsesEndpoint: responsesProtocol(model),
+		requestDiagnostics: requestConfigurationDiagnostics(model),
 		imageGeneration: imageGenerationImplementation !== undefined,
 		webSearchEnabled: webSearchImplementation !== undefined,
 		applyPatchEnabled: packageEnabled && baseSettings.applyPatch && effective.tools.applyPatch !== false

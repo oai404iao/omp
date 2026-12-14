@@ -38,7 +38,7 @@ pi -e ./pi-extensions/pi-codex-core -e ./pi-extensions/pi-codex-tools
 
 公开选择性入口用于扩展/SDK 组合；只想用 Pi 包管理器装一个能力，可用对应兼容包。选择性加载不等于依赖安装隔离：它们仍依赖统一 tools 包，但不会注册另一项能力。
 
-broker 按能力去重，兼容包与 tools 可按任意顺序加载。要求兼容的 runtime broker；与不支持 broker 的旧单体混装不在保障范围内。`./internal/*` 仅作内部接线，不是稳定公共 API。
+broker 按能力去重，兼容包与 tools 可按任意顺序加载。要求兼容 runtime broker ABI v5；与不支持 broker 的旧单体混装不在保障范围内。`./internal/*` 仅作内部接线，不是稳定公共 API。
 
 | 实现 | 是否需要 core | 额外条件 |
 | --- | --- | --- |
@@ -157,13 +157,15 @@ hosted 搜索仍是 model-only。执行失败会 reject，而不是返回成功�
 
 ## 配置
 
-全部工厂共用 `<agentDir>/extensions/pi-codex-minimal-tools/{config,models}.json`，不要按工具新建配置目录。runtime 持有唯一 schemas 和精确模型目录；Pi 自己负责模型描述、认证与实际 base URL。
+全部工厂共用 `<agentDir>/extensions/pi-codex/{config,models}.json`，不要按工具新建配置目录。runtime 持有唯一 schemas 和精确模型目录；Pi 自己负责模型描述、认证与实际 base URL。
+
+用 `/codex` 调整全局开关和模型覆盖。确认保存后，当前会话立即更新活动工具。关闭工具会阻止新调用，下次 `/reload` 才卸载已注册的定义。用 `/codex doctor` 检查模型和工具状态，无需加载 core。
 
 | 全局 `config.json` 字段 | 默认值 | 作用 |
 | --- | --- | --- |
-| `enabled` | `true` | false 停止所有工具能力注册 |
+| `enabled` | `true` | false 停用所有工具，仍可打开 `/codex` |
 | `autoEnable` | `true` | 在支持模型自动激活，尊重 Pi 显式禁用 |
-| `applyPatch`、`webSearch`、`imageGeneration` | 各为 `true` | 独立总开关；false 跳过对应工具、专用显示和命令，不启动能力任务或网络请求 |
+| `applyPatch`、`webSearch`、`imageGeneration` | 默认开启，搜索模式为 `live` | 独立总开关；false 阻止对应工具的新任务和网络请求 |
 | `imageOutputDir` | `".pi/openai-codex-images"` | 输出目录，相对工作区根；绝对路径直接使用 |
 | `imageModel` | `"gpt-image-2"` | 另支持 gpt-image-1.5/gpt-image-1 |
 | `deferApplyPatchRendering` | `false` | 交给 Pi 回退显示 |
@@ -201,7 +203,7 @@ hosted 搜索仍是 model-only。执行失败会 reject，而不是返回成功�
 }
 ```
 
-这个例子不启用远程端点，function patch 可不加载 core。远程搜索/生图必须另有已验证的 profile 和端点支持；同名模型不代表支持。全局 false 优先于模型与旧配置，不影响 Responses 格式、传输、压缩、Fast 或图片输入。
+这个例子不启用远程端点，function patch 可不加载 core。远程搜索/生图必须另有已验证的 profile 和端点支持；同名模型不代表支持。全局 false 优先于模型设置，不影响 Responses 格式、传输、压缩、Fast 或图片输入。
 
 端点白名单未列字段继承 profile，空数组拒绝对应能力。请求始终使用 Pi model registry 认证及其解析的 endpoint，不额外挑 fallback 账号。明确 unsupported 只会暂时拒绝当前会话/端点对应模式，不自动重发或切换实现；不会改配置/凭据。执行 `/reload` 刷新声明并清除暂时拒绝。完整规则见 [runtime 配置](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-runtime#configuration)。
 
@@ -211,7 +213,7 @@ hosted 搜索仍是 model-only。执行失败会 reject，而不是返回成功�
 | --- | --- |
 | custom patch/hosted search 未激活 | 加载兼容 core；仅在 profile 写 provider/API 名称不够 |
 | standalone 提示无认证 | 用 Pi `/login` 配置该 provider；不会尝试其他账号 |
-| 模型没有工具 | 检查精确 profile、全局/模型开关、Pi active 工具选择及已解析端点；加载 core 时可用 doctor |
+| 模型没有工具 | 检查精确 profile、全局/模型开关、Pi active 工具选择及已解析端点 |
 | 生图仍关闭 | 删除 `directImageApiFallback:true`，迁移 hosted profile，再 `/reload` |
 | 输出不是预期目录 | 检查 `imageOutputDir`；根目录为向上最近含 `.git` 或 `.pi` 的目录，否则为 cwd |
 | 补丁别名/身份错误 | 统一路径，检查 hardlink、symlink、移动目标和并发外部写入，不要绕过检查 |

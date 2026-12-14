@@ -124,7 +124,7 @@ test("neutral grammar: JSON/custom replay switches both call and result without 
 });
 
 for (const lite of [false, true]) test(`neutral grammar: real loopback WebSocket ${lite ? "Lite" : "Standard"} continuation and JSON downgrade`, async () => {
-	await withCodexSettings({ enabled: true, openaiTransport: "websocket-cached", openaiWebSocketPrewarm: false }, async () => {
+	await withCodexSettings({ models: [{ id: lite ? "openai/gpt-5.6-sol" : "openai/gpt-5.5", responses: { transport: "websocket-cached", websocketPrewarm: false } }] }, async () => {
 		const server = await startWebSocketServer([
 			() => customEvents(lite ? "functions" : undefined),
 			() => successEvents("resp_next", "next"),
