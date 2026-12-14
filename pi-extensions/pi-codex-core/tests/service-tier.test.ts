@@ -51,11 +51,19 @@ for (const defaultValue of [undefined, null, "priority"] as const) test(`/servic
 	};
 	installServiceTierLifecycle(pi as any);
 	registerServiceTier(pi as any);
+	let choice: string | undefined;
+	let current: string = defaultValue ?? "unset";
 	const ctx = {
 		sessionManager,
 		cwd: process.cwd(),
 		model: { provider: "openai", id: "gpt-5.6-sol" },
 		ui: {
+			async select(title: string, options: string[]) {
+				assert.match(title, new RegExp(`config default: ${defaultValue ?? "unset"}`));
+				assert.equal(options[0], `${current} (current)`);
+				assert.deepEqual(options.slice(1), [...SERVICE_TIERS, "unset"].filter(tier => tier !== current));
+				return choice;
+			},
 			notify(message: string, level: string) {
 				notifications.push({ message, level });
 			},
@@ -69,27 +77,31 @@ for (const defaultValue of [undefined, null, "priority"] as const) test(`/servic
 	const command = commands.service_tier;
 	const sessionId = sessionManager.getSessionId();
 	assert.equal(commands.fast, undefined);
-	assert.deepEqual(command.getArgumentCompletions("ult"), [{ value: "ultrafast", label: "ultrafast" }]);
+	assert.equal(command.getArgumentCompletions, undefined);
 	for (const tier of SERVICE_TIERS) {
-		await command.handler(tier, ctx);
+		choice = tier;
+		await command.handler("", ctx);
+		current = tier;
 		assert.equal(sessionServiceTier(sessionId, null), tier);
 		assert.equal(statuses.at(-1), tier);
 		assert.equal(loadModelSettings(ctx.model, ctx.cwd, undefined, sessionId).service_tier, tier);
 	}
 
-	await command.handler("unset", ctx);
+	choice = "unset";
+	await command.handler("", ctx);
+	current = "unset";
 	assert.equal(sessionServiceTier(sessionId, "priority"), null);
 	assert.equal(statuses.at(-1), undefined);
 
 	const count = sessionManager.getEntries().length;
-	for (const status of ["status", ""]) {
-		await command.handler(status, ctx);
-		assert.match(notifications.at(-1)?.message ?? "", /Codex service tier: unset/);
-		assert.match(notifications.at(-1)?.message ?? "", new RegExp(`config default: ${defaultValue ?? "unset"}`));
-	}
-	await command.handler("flex extra", ctx);
+	assert.match(notifications.at(-1)?.message ?? "", /Codex service tier: unset/);
+	const reports = notifications.length;
+	choice = undefined;
+	await command.handler("", ctx);
+	await command.handler("priority", ctx);
 	assert.equal(sessionManager.getEntries().length, count);
-	assert.equal(notifications.at(-1)?.level, "warning");
+	assert.equal(notifications.length, reports);
+	assert.equal(sessionServiceTier(sessionId, "priority"), null);
 	assert.equal(loadSettings().service_tier, defaultValue ?? null);
 	assert.equal(existsSync(configPath()) ? readFileSync(configPath(), "utf8") : undefined, original);
 	assert.deepEqual(sessionManager.buildSessionContext().messages, []);

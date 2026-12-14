@@ -7,45 +7,45 @@ import { setSessionServiceTier } from "@oai404iao/pi-codex-runtime/internal/serv
 import { loadSettings } from "@oai404iao/pi-codex-runtime/internal/settings";
 
 const STATUS_KEY = "codex-service-tier";
-const ARGUMENTS = [...SERVICE_TIERS, "unset", "status"];
-const USAGE = `/service_tier [${ARGUMENTS.join("|")}]`;
+const OPTIONS = [...SERVICE_TIERS, "unset"] as const;
 
 export function serviceTierStatus(settings: ResolvedCodexModelSettings): string {
 	const tier = settings.service_tier;
 	return tier && !settings.providerShimActive ? `${tier} (Responses shim inactive)` : tier ?? "unset";
 }
 
-function syncStatus(ctx: ExtensionContext, report = false): void {
+function readStatus(ctx: ExtensionContext) {
 	const defaults = loadSettings(ctx.cwd);
 	const sessionId = ctx.sessionManager?.getSessionId?.();
 	const model = knownEndpointModel(ctx.model ?? {}, sessionId);
 	const settings = loadModelSettings(model, ctx.cwd, defaults, sessionId);
+	const message = [
+		`Codex service tier: ${serviceTierStatus(settings)}`,
+		`config default: ${defaults.service_tier ?? "unset"}`,
+		`model: ${modelKey(ctx.model)}`,
+	].join("\n");
+	return { settings, message };
+}
+
+function syncStatus(ctx: ExtensionContext, report = false): void {
+	const { settings, message } = readStatus(ctx);
 	ctx.ui?.setStatus?.(STATUS_KEY, settings.providerShimActive ? settings.service_tier ?? undefined : undefined);
-	if (report) {
-		ctx.ui.notify([
-			`Codex service tier: ${serviceTierStatus(settings)}`,
-			`config default: ${defaults.service_tier ?? "unset"}`,
-			`model: ${modelKey(ctx.model)}`,
-		].join("\n"), "info");
-	}
+	if (report) ctx.ui.notify(message, "info");
 }
 
 export function registerServiceTier(pi: ExtensionAPI): void {
 	pi.registerCommand("service_tier", {
-		description: `View or set the Responses service tier for this session. ${USAGE}`,
-		getArgumentCompletions: prefix => ARGUMENTS.filter(value => value.startsWith(prefix)).map(value => ({ value, label: value })),
-		handler: async (args, ctx) => {
-			const command = args.trim().toLowerCase();
-			if (command === "" || command === "status") {
-				syncStatus(ctx, true);
-				return;
-			}
-			if (command !== "unset" && !isServiceTier(command)) {
-				ctx.ui.notify(`Usage: ${USAGE}`, "warning");
-				return;
-			}
+		description: "Choose the Responses service tier for this session",
+		handler: async (_args, ctx) => {
+			const { settings, message } = readStatus(ctx);
+			const current = settings.service_tier ?? "unset";
+			const selected = await ctx.ui.select(message, [
+				`${current} (current)`,
+				...OPTIONS.filter(tier => tier !== current),
+			]);
+			if (selected !== "unset" && !isServiceTier(selected)) return;
 			try {
-				setSessionServiceTier(pi, ctx.sessionManager, command === "unset" ? null : command);
+				setSessionServiceTier(pi, ctx.sessionManager, selected === "unset" ? null : selected);
 			} catch (error) {
 				ctx.ui.notify(`Failed to update service tier: ${error instanceof Error ? error.message : String(error)}`, "error");
 				return;

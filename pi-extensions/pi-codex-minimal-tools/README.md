@@ -42,7 +42,7 @@ pi install /absolute/path/to/omp/pi-extensions/pi-codex-minimal-tools
 | --- | --- |
 | 查看实际模型 profile、能力与 active 状态 | `/codex-minimal-tools` |
 | 查看配置/目录诊断 | `/codex-minimal-tools:doctor`，或 `/codex-minimal-tools doctor` |
-| 查看/修改会话服务档位 | `/service_tier` 查看。参数可用 `auto`、`default`、`flex`、`priority`、`ultrafast` 或 `unset` |
+| 查看/修改会话服务档位 | `/service_tier` 打开选择器，可选 `auto`、`default`、`flex`、`priority`、`ultrafast` 或 `unset` |
 | 压缩会话 | Pi `/compact`，遵守当前 profile 与不透明 checkpoint 保护 |
 | 后台生成或编辑图片 | `/image-gen <prompt> [@reference.png]` |
 | 修改文件、查资料、生成图片 | 由模型调用 `apply_patch`、`web_search`、`image_generation` |
