@@ -257,11 +257,11 @@ for (const name of ["@oai404iao/pi-codex-runtime", "@oai404iao/pi-codex-tools"])
     assert.ok(calls.indexOf(`npm view ${value.name} versions`) < calls.indexOf("npm publish "));
   });
 
-  for (const failure of ["stable-history", "missing-lock", "wrong-lock", "wrong-source", "later-alpha", "wrong-next", "malformed-history", "lookup-error", "unapproved-package", "existing-bundle"]) {
+  for (const failure of ["stable-history", "missing-lock", "wrong-lock", "wrong-source", "later-alpha", "wrong-next", "malformed-history", "lookup-error", "unapproved-package", "existing-package"]) {
     test(`${name} bootstrap latest alias rejects ${failure} before publishing consumers`, async () => {
       const value = bootstrapCandidate(failure === "unapproved-package" ? "@oai404iao/other-package" : name);
-      if (failure === "existing-bundle") {
-        value.name = "@oai404iao/pi-codex-minimal-tools";
+      if (failure === "existing-package") {
+        value.name = "@oai404iao/pi-notify";
         value.version = "1.4.1-alpha.0";
         value.tag = `${value.name}@${value.version}`;
       }
@@ -277,7 +277,7 @@ for (const name of ["@oai404iao/pi-codex-runtime", "@oai404iao/pi-codex-tools"])
       if (failure === "wrong-next") options.distTags[value.name].next = "0.1.0-alpha.0";
       if (failure === "malformed-history") options.versions[value.name] = { bad: true };
       if (failure === "lookup-error") options.versions[value.name] = "lookup-error";
-      if (failure === "existing-bundle") options.versions[value.name].unshift("1.4.0");
+      if (failure === "existing-package") options.versions[value.name].unshift("1.4.0");
       const bundle = { ...candidate("@oai404iao/consumer"), mode: "publish" };
       const { process, result, calls } = await runPublisher([value, bundle], undefined, {
         ...options, dependencies: { [bundle.name]: { [value.name]: value.version } },

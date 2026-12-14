@@ -30,18 +30,16 @@ test("bootstrap batches require included dependencies and compatible versions", 
   assert.throws(() => assertReleaseDependencies(entries, entries, e => manifests[e.name]), /does not satisfy/);
 });
 
-test("the bundle requires core, tools, and their transitive runtime", () => {
-  const [bundle, core, tools, runtime] = ["minimal-tools", "core", "tools", "runtime"].map(short =>
+test("web search requires tools and its transitive runtime", () => {
+  const [web, tools, runtime] = ["web-search", "tools", "runtime"].map(short =>
     workspaces.find(e => e.name === `@oai404iao/pi-codex-${short}`));
-  for (const dependency of [core, tools]) {
-    assert.throws(() => assertReleaseDependencies([bundle, core, tools, runtime].filter(e => e !== dependency)), {
-      message: `Workspace dependency is outside this artifact batch: ${bundle.name} -> ${dependency.name}`,
-    });
-  }
-  assert.throws(() => assertReleaseDependencies([bundle, core, tools]), {
-    message: `Workspace dependency is outside this artifact batch: ${bundle.name} -> ${core.name} -> ${runtime.name}`,
+  assert.throws(() => assertReleaseDependencies([web, runtime]), {
+    message: `Workspace dependency is outside this artifact batch: ${web.name} -> ${tools.name}`,
   });
-  assert.doesNotThrow(() => assertReleaseDependencies([bundle, core, tools, runtime]));
+  assert.throws(() => assertReleaseDependencies([web, tools]), {
+    message: `Workspace dependency is outside this artifact batch: ${web.name} -> ${tools.name} -> ${runtime.name}`,
+  });
+  assert.doesNotThrow(() => assertReleaseDependencies([web, tools, runtime]));
 });
 
 test("the verified Codex packages, including tools, enter dependency-complete guarded batches", () => {
@@ -53,8 +51,8 @@ test("the verified Codex packages, including tools, enter dependency-complete gu
     assert.ok(artifactWorkspaces().some(e => e.name === name));
     assert.ok(artifactWorkspaces(true).some(e => e.name === name));
   }
-  assert.equal(artifactWorkspaces().length, 9);
-  assert.equal(artifactWorkspaces(true).length, 9);
+  assert.equal(artifactWorkspaces().length, 8);
+  assert.equal(artifactWorkspaces(true).length, 8);
   assert.doesNotThrow(() => assertReleaseDependencies(artifactWorkspaces()));
   assert.doesNotThrow(() => assertReleaseDependencies(artifactWorkspaces(true)));
 });

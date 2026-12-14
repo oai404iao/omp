@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import codexMinimalTools from "@oai404iao/pi-codex-minimal-tools";
+import core from "@oai404iao/pi-codex-core";
+import tools from "@oai404iao/pi-codex-tools";
 import { hasConfiguredModelsLoaded } from "@oai404iao/pi-codex-runtime/internal/activation";
 import { DEFAULT_SETTINGS } from "@oai404iao/pi-codex-runtime/internal/settings";
 import { createEventBus } from "@earendil-works/pi-coding-agent";
@@ -89,7 +90,8 @@ test("hasConfiguredModelsLoaded detects exact catalog profiles", () => {
 
 test("extension registers tool renderers before session_start for resumed transcripts", async () => withAgentDir(async () => {
 	const pi = fakePi();
-	codexMinimalTools(pi as any);
+	core(pi as any);
+	tools(pi as any);
 	assert.deepEqual(pi.tools.map((tool) => tool.name).sort(), ["apply_patch", "image_generation", "web_search"].sort());
 	const applyPatch = pi.tools.find((tool) => tool.name === "apply_patch");
 	assert.equal(typeof applyPatch?.renderCall, "function");
@@ -139,7 +141,8 @@ test("extension registers tool renderers before session_start for resumed transc
 test("provider shim remains registered when native hosted tools are disabled", async () => withAgentDir(async (agentDir) => {
 	writeConfig(agentDir, { nativeProviderTools: false, requestProfile: { responsesMode: "lite" } });
 	const pi = fakePi();
-	codexMinimalTools(pi as any);
+	core(pi as any);
+	tools(pi as any);
 	assert.deepEqual(pi.providers.map((provider) => provider.name), ["openai-codex", "openai"]);
 }));
 
@@ -153,7 +156,8 @@ test("user model profiles register a provider-preserving Responses shim", async 
 		},
 	}]);
 	const pi = fakePi();
-	codexMinimalTools(pi as any);
+	core(pi as any);
+	tools(pi as any);
 	assert.equal(pi.providers.some((provider) => provider.name === "custom"), false);
 	await emit(pi, "model_select", {
 		cwd: process.cwd(),
@@ -184,7 +188,8 @@ test("user model profiles register a provider-preserving Responses shim", async 
 test("active non-OpenAI models remove package tools even when OpenAI models exist in registry", async () => withAgentDir(async () => {
 	const pi = fakePi();
 	pi.setActiveTools(["read", "apply_patch", "image_generation", "web_search"]);
-	codexMinimalTools(pi as any);
+	core(pi as any);
+	tools(pi as any);
 
 	await emit(pi, "model_select", {
 		cwd: process.cwd(),
@@ -198,7 +203,8 @@ test("active non-OpenAI models remove package tools even when OpenAI models exis
 test("apply_patch follows model profiles without changing selected edit/write tools", async () => withAgentDir(async () => {
 	const pi = fakePi();
 	pi.setActiveTools(["read", "edit", "write"]);
-	codexMinimalTools(pi as any);
+	core(pi as any);
+	tools(pi as any);
 
 	await emit(pi, "model_select", {
 		cwd: process.cwd(),
@@ -225,7 +231,8 @@ test("apply_patch follows model profiles without changing selected edit/write to
 test("before_provider_request applies the global mode to hosted web_search", async () => withAgentDir(async (agentDir) => {
 	writeConfig(agentDir, { webSearch: { mode: "cached" } });
 	const pi = fakePi();
-	codexMinimalTools(pi as any);
+	core(pi as any);
+	tools(pi as any);
 	const handler = pi.handlers.before_provider_request?.[0];
 	assert.ok(handler);
 
@@ -267,7 +274,8 @@ test("additionalModelIds enables apply_patch and web_search for an exact custom 
 	});
 	const pi = fakePi();
 	pi.setActiveTools(["read", "edit", "write"]);
-	codexMinimalTools(pi as any);
+	core(pi as any);
+	tools(pi as any);
 
 	const ctx = {
 		cwd: process.cwd(),
@@ -294,7 +302,8 @@ test("additionalModelIds can activate apply_patch for a non-OpenAI custom provid
 	});
 	const pi = fakePi();
 	pi.setActiveTools(["read", "edit", "write"]);
-	codexMinimalTools(pi as any);
+	core(pi as any);
+	tools(pi as any);
 
 	await emit(pi, "model_select", {
 		cwd: process.cwd(),
@@ -307,7 +316,8 @@ test("additionalModelIds can activate apply_patch for a non-OpenAI custom provid
 test("before_provider_request preserves function placeholders when hosted tools are disabled by profile", async () => withAgentDir(async (agentDir) => {
 	writeConfig(agentDir, { webSearchEnabled: true, requestProfile: { supportsHostedTools: false } });
 	const pi = fakePi();
-	codexMinimalTools(pi as any);
+	core(pi as any);
+	tools(pi as any);
 	const handler = pi.handlers.before_provider_request?.[0];
 	assert.ok(handler);
 

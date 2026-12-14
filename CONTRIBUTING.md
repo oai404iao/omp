@@ -44,7 +44,7 @@ pnpm install --frozen-lockfile --ignore-scripts
 | 检查发布基础设施／CI 规划器 | `pnpm run test:release-scripts` / `pnpm run test:ci` |
 | 提交 PR 前完整验证 | `pnpm run ci` |
 
-各包的 `check` 包含类型检查，以及该包已有的测试。纯组合包的检查刻意只做类型检查，
+各包的 `check` 包含类型检查，以及该包已有的测试。搜索和图像兼容入口只做类型检查，
 不复制实现所属包的行为测试。`pack:check` 检查 npm tarball 的精确文件清单，
 确保扩展入口和运行时资源都被包含；更改打包路径或入口时必须运行。
 

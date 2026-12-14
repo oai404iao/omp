@@ -14,7 +14,6 @@ import image from "@oai404iao/pi-codex-imagegen";
 import { getOpenAICodexLatestImagePath } from "@oai404iao/pi-codex-tools/internal/tools/image-generation/storage";
 import { CODEX_BROKER_CHANNEL, CODEX_RUNTIME_VERSION, getCodexBroker } from "@oai404iao/pi-codex-runtime";
 import { createCodexSubagentInlineExtension } from "@oai404iao/pi-codex-runtime/subagent-inline";
-import bundle from "@oai404iao/pi-codex-minimal-tools";
 import { snapshotOwnedToolProtocols } from "@oai404iao/pi-codex-runtime/internal/tool-activation";
 import {
 	compositionModel, createCompositionHost, withCompositionDirectory, writeCompositionConfig,
@@ -22,7 +21,6 @@ import {
 import { createAssistantMessage, deferred } from "./support/provider-lifecycle-test-support.js";
 
 const cases = [
-	{ name: "bundle", factories: [bundle], tools: ["apply_patch", "image_generation", "web_search"], core: true },
 	{ name: "core", factories: [core], tools: [], core: true },
 	{ name: "tools", factories: [tools], tools: ["apply_patch", "image_generation", "web_search"], core: false },
 	{ name: "core+tools", factories: [core, tools], tools: ["apply_patch", "image_generation", "web_search"], core: true },
@@ -32,7 +30,7 @@ const cases = [
 	{ name: "core+image", factories: [core, image], tools: ["image_generation"], core: true },
 	{ name: "web+image", factories: [web, image], tools: ["image_generation", "web_search"], core: false },
 	{ name: "compatibility entries", factories: [core, web, image], tools: ["image_generation", "web_search"], core: true },
-	{ name: "bundle+capabilities", factories: [bundle, core, tools, web, image, bundle], tools: ["apply_patch", "image_generation", "web_search"], core: true },
+	{ name: "duplicate capabilities", factories: [core, tools, web, image, core, tools], tools: ["apply_patch", "image_generation", "web_search"], core: true },
 ];
 
 for (const scenario of cases) {
@@ -273,7 +271,7 @@ test("disabled initial configuration registers no tools or providers across dupl
 		writeCompositionConfig(directory, { enabled: false });
 		const host = createCompositionHost(directory);
 		try {
-			bundle(host.api()); tools(host.api()); web(host.api()); image(host.api());
+			core(host.api()); tools(host.api()); web(host.api()); image(host.api());
 			await host.emit("session_start");
 			assert.equal(host.tools.size, 0);
 			assert.equal(host.providers.size, 0);
@@ -305,7 +303,8 @@ test("new/fork clear presentation ownership; shutdown and reload create a fresh 
 	withCompositionDirectory(async directory => {
 		const host = createCompositionHost(directory);
 		const firstApi = host.api();
-		bundle(firstApi);
+		core(firstApi);
+		tools(firstApi);
 		const broker = getCodexBroker(firstApi);
 		let clears = 0;
 		let flushes = 0;

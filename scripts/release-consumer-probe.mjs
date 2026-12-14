@@ -24,11 +24,11 @@ for (const requested of job.orders) {
     const pkg = join(job.cwd, "node_modules", name);
     for (const entry of manifest.pi?.extensions ?? []) paths.push(join(pkg, entry));
     const short = name.replace(prefix, "");
-    if (["pi-codex-tools", "pi-codex-minimal-tools"].includes(short)) allTools.forEach(t => expectedTools.add(t));
+    if (short === "pi-codex-tools") allTools.forEach(t => expectedTools.add(t));
     if (short === "pi-codex-web-search") expectedTools.add("web_search");
     if (short === "pi-codex-imagegen") expectedTools.add("image_generation");
     if (short === "pi-subagent") subagentTools.forEach(t => expectedTools.add(t));
-    if (["pi-codex-core", "pi-codex-minimal-tools"].includes(short)) core = true;
+    if (short === "pi-codex-core") core = true;
     if (short === "pi-codex-runtime") {
       assert.equal(manifest.pi?.extensions, undefined, "runtime must remain a library");
     }

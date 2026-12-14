@@ -240,7 +240,7 @@ export function applyNativeCompactionContext(
 }
 
 function compactionSummary(): string {
-	return "OpenAI Responses compaction replaced the earlier conversation. The opaque encrypted compaction state is preserved in this session by pi-codex-minimal-tools.";
+	return "OpenAI Responses compaction replaced the earlier conversation. The opaque encrypted compaction state is preserved in this session by pi-codex-core.";
 }
 
 async function buildNativeCompactionContext(

@@ -43,8 +43,8 @@ The package-level source-attribution record replaces its earlier
 captured-metadata classification at the engineering level; it is not legal
 advice. `pi-codex-minimal-tools@1.3.0` was manually bootstrapped from
 reviewed public `main` commit
-`596d799c6f7db3508b6d46bb05cdca6ea9e3b716`; its trusted publisher is
-configured and guarded manual releases are enabled. Its Responses Lite path is
+`596d799c6f7db3508b6d46bb05cdca6ea9e3b716`; this package has since been removed
+from the workspace. Its Responses Lite path is
 an internal Codex compatibility layer, not an OpenAI-supported public API
 contract.
 

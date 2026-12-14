@@ -2,7 +2,7 @@
 
 # Codex 包组合
 
-按需要组合引擎与工具，或使用完整兼容包。包拆分提供实现与依赖边界，
+按需要组合引擎与工具。包拆分提供实现与依赖边界，
 不是新的沙箱、账号授权或网络隔离。初次加载见[快速开始](quickstart.md)。
 
 <a id="ownership"></a>
@@ -18,15 +18,8 @@
 | `pi-codex-tools` | 分开的 patch、web-search、standalone imagegen 模块，含 grammar、执行与展示 | runtime |
 | `pi-codex-web-search` | 只加载搜索的兼容入口 | tools |
 | `pi-codex-imagegen` | 只加载图像生成的兼容入口 | tools |
-| `pi-codex-minimal-tools` | 默认完整组合 | core、tools |
 
 在仓库根目录试用完整组合：
-
-```bash
-pi -e ./pi-extensions/pi-codex-minimal-tools
-```
-
-或仅组合 core 与 tools：
 
 ```bash
 pi -e ./pi-extensions/pi-codex-core -e ./pi-extensions/pi-codex-tools
@@ -53,9 +46,9 @@ SDK 子会话集成直接使用 `@oai404iao/pi-codex-runtime/subagent-inline`。
 
 Runtime 拥有唯一 schema 与默认 catalog。目录解析和常用开关见[配置](configuration.md)；
 不要按能力包另建配置目录，也不要把 Pi 项目设置的优先级推断为插件自有配置的项目覆盖。
-新配置使用 runtime 的 schema URL，旧的版本固定 bundle schema URL 不改写。
+新配置使用 runtime 的 schema URL，历史版本固定的 schema URL 不改写。
 
-组合包保留工具名、包工具激活、命令、schemas、保存消息类型和 wire formats。
+同时加载 core 和 tools 可保留工具名、包工具激活、命令、schemas、保存消息类型和 wire formats。
 Patch 通过 Pi `prepareLoadout` 隐藏选中的原生修改工具声明，不从 active set 删除工具。
 原生调用仍留在 transcript 中供树导航/恢复，codemode 仍可调用它们。
 未知或显式禁用的模型保持 Pi 原生实现；core 的 stream shim 不替代 Pi 认证和模型注册。
@@ -87,7 +80,8 @@ GPT-6.2 及其他内置条目见 [runtime 默认 profiles](../pi-extensions/pi-c
 
 ## 从旧组合迁移
 
-Core 已不再拥有 patch。需要补丁时同时加载 tools，或继续使用 broker-enabled 完整组合包。
+仓库已移除 `pi-codex-minimal-tools` 组合包。请用 core 和 tools 两个入口替换旧入口，不要同时加载新旧版本。
+配置目录和诊断命令沿用原名，无需迁移配置。
 原搜索/图像包是选择性入口，不是实现副本。
 
 | 能力 | 不加载 core 时 |
@@ -128,7 +122,7 @@ provider、工具、命令、renderer 或身份 hooks。
 ABI v4 使用同一套 `service_tier` 会话状态。握手要求协议和 ABI 一致，且两个稳定 runtime 属于同一主版本。
 旧 ABI 的实际发布版本不会因为新包的 npm 范围而获得混装能力；迁移时需更新仍使用旧握手的入口。
 发现 channel 与 cache key 保持稳定以检测旧 ABI，而不是建立平行 broker。
-仅支持新 broker-enabled bundle 与兼容能力版本重复安装；旧单体工厂不参与握手。
+仅支持使用兼容 broker 的能力包重复安装；旧单体工厂不参与握手。
 
 Tools 发布带所有权的协议描述符。Core 为 ordinary、prewarm、compaction 请求捕获经过所有权检查的
 declaration/input 映射，不拥有 grammar 资源或工具 executor。
@@ -156,11 +150,11 @@ pnpm run check:architecture
 ```
 
 完整 `pnpm run ci` 已包含这些检查。Behavioral tests 属于 runtime/core/tools 各 owner，
-根 `tests/codex/` 负责跨包集成与纯组合边界，不在 bundle 重复实现/测试行为。
+根 `tests/codex/` 负责跨包集成与纯组合边界。
 架构检查覆盖 type/re-export edges、循环、跨包导出路径、依赖声明和禁止的 optional/peer edges。
 
-`test:codex-packages` 将六个 Codex 包及 subagent 打包，在临时 consumer 内使用自身真实 Pi SDK/loader，
-覆盖 runtime、各能力、两两/全部组合、bundle、重复和逆序加载、不同物理 runtime 副本、shutdown/reload。
+`test:codex-packages` 将五个 Codex 包及 subagent 打包，在临时 consumer 内使用自身真实 Pi SDK/loader，
+覆盖 runtime、各能力、两两/全部组合、重复和逆序加载、不同物理 runtime 副本、shutdown/reload。
 所有 Codex 代码来自 tarball，不得回链源码；standalone auth/HTTP 是固定 fixture，不触真实端点。
 
 外部依赖从根锁投影 production/host-peer 闭包，保留 dependency/peer snapshots 和 integrity：

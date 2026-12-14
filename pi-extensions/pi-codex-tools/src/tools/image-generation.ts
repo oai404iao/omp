@@ -103,7 +103,7 @@ export async function standaloneImageGeneration(
 	const turnId = invocation.turnId ?? currentCodexTurn(sessionId)?.turnId ?? uuidV7();
 	const model = ctx.model;
 	if (!model || !ctx.modelRegistry) throw new Error("No active model is available for standalone image generation.");
-	if (!settings.enabled) throw new Error("pi-codex-minimal-tools is disabled.");
+	if (!settings.enabled) throw new Error("Codex tools are disabled.");
 	if (!settings.imageGeneration) throw new Error("Image generation is disabled by the global setting or current model profile.");
 	if (settings.imageGenerationImplementation !== "standalone") throw new Error("Image generation requires a standalone model profile.");
 	if (!input.prompt?.trim()) throw new Error("A prompt is required for standalone image generation.");

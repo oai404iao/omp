@@ -2,7 +2,7 @@
 
 # @oai404iao/pi-codex-runtime
 
-Codex 扩展共用的配置、模型能力目录、认证投影、请求身份和会话 broker。面向编写 Pi 扩展或 SDK 集成的开发者；只想使用补丁、搜索和生图的用户，请安装 [完整组合包](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-minimal-tools#readme)。
+Codex 扩展共用的配置、模型能力目录、认证投影、请求身份和会话 broker。面向编写 Pi 扩展或 SDK 集成的开发者；只想使用补丁、搜索和生图的用户，请安装 [tools](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-tools#readme)。
 
 **这是库，不是 Pi 扩展。** 没有默认扩展工厂，也没有 `pi.extensions` 入口；单独安装不会注册 provider、工具或命令。Responses 网络传输属于 core，补丁、搜索与图片执行属于 tools。
 
@@ -10,7 +10,7 @@ Codex 扩展共用的配置、模型能力目录、认证投影、请求身份�
 
 ## 安装与接入
 
-core、tools 和组合包会自动安装所需的 runtime，普通用户不必另行安装。开发自己的集成时可使用已发布的预发行通道：
+core 和 tools 会自动安装所需的 runtime，普通用户不必另行安装。开发自己的集成时可使用已发布的预发行通道：
 
 ```bash
 pnpm add @oai404iao/pi-codex-runtime@next
@@ -232,7 +232,7 @@ ID 按精确、大小写不敏感的 `provider/model` 匹配，绝不按名称�
 ## 组合与故障排查
 
 - **版本冲突：** broker 按 ABI 和运行时能力握手，兼容稳定版本无需精确同版；缓存命中时也会检查。不兼容时明确失败，不依加载顺序选择语义。
-- **重复加载：** 使用同步 `pi.events` 发现服务，按能力认领而非比较模块对象。兼容 core/tools/组合包可共存，分离的物理副本也能协作；不支持与不认识 broker 的旧单体混装。
+- **重复加载：** 使用同步 `pi.events` 发现服务，按能力认领而非比较模块对象。兼容 core/tools 可共存，分离的物理副本也能协作；不支持与不认识 broker 的旧单体混装。
 - **工具状态：** 只管理已安装能力。patch 用 `prepareLoadout.hiddenDeclarations` 隐藏所选 `edit`/`write` 的声明，不移出 active set；Pi 保留恢复/分支选择，codemode 仍可调用，插件不会重启明确禁用的工具。
 - **会话释放：** shutdown 关闭发现与资源；实际 Pi runtime 失效会解除跟踪的总线订阅。显示 sink 在请求 I/O 前捕获，观察器只属于当前响应尝试；不要复用旧会话 context。
 - **原生 checkpoint：** provider/model/API/profile 不兼容时保留并报错，不伪装成文本摘要。恢复原设置、回到压缩前的分支或开始新会话；仅把生成策略从 responses 改成 pi 不会破坏兼容回放。

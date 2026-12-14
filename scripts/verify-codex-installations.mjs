@@ -15,9 +15,9 @@ import { readPnpmLock, writePnpmLock } from "./pnpm-lock.mjs";
 import { codexConsumerMatrix, incompatibleRuntimeLines, sourceConsumerSelection } from "./codex-consumer-matrix.mjs";
 
 const matrix = codexConsumerMatrix(process.env.OMP_CODEX_CONSUMER_MODE);
-console.log(`Codex consumer mode: ${matrix.mode}; packing all seven packages; ${matrix.consumers.length} consumer cases`);
 const prefix = "@oai404iao/";
-const names = ["pi-codex-runtime", "pi-codex-core", "pi-codex-tools", "pi-codex-web-search", "pi-codex-imagegen", "pi-codex-minimal-tools", "pi-subagent"];
+const names = ["pi-codex-runtime", "pi-codex-core", "pi-codex-tools", "pi-codex-web-search", "pi-codex-imagegen", "pi-subagent"];
+console.log(`Codex consumer mode: ${matrix.mode}; packing ${names.length} packages; ${matrix.consumers.length} consumer cases`);
 const manifests = new Map(names.map(name => [prefix + name, readManifest(`pi-extensions/${name}`)]));
 // pnpm may choose another store when the OS temporary directory is on a
 // different filesystem. Offline fixtures must reuse the root install's store.
@@ -127,9 +127,6 @@ async function install(label, requested, selectedManifests = manifests, archives
   runtimeVersions.set(label, versions);
   const expected = new Set([...requested, "pi-codex-runtime"]);
   if (requested.some(name => ["pi-codex-web-search", "pi-codex-imagegen"].includes(name))) expected.add("pi-codex-tools");
-  if (requested.includes("pi-codex-minimal-tools")) {
-    for (const name of ["pi-codex-core", "pi-codex-tools"]) expected.add(name);
-  }
   assert.deepEqual([...new Set(artifacts.map(([key]) => packageName(key)))].sort(), [...expected].map(name => prefix + name).sort(),
     "the installed dependency closure must match unified tools and compatibility entries");
   mkdirSync(path);
@@ -171,10 +168,6 @@ async function install(label, requested, selectedManifests = manifests, archives
     const actual = JSON.parse(readFileSync(resolved));
     assert.equal(actual.name, dependency);
     assert.equal(actual.version, version, `${owner} must resolve its locked dependency, not a checkout override`);
-  }
-  if (label === "bundle") {
-    const require = createRequire(join(path, "package.json"));
-    assert.throws(() => require.resolve(`${prefix}pi-codex-minimal-tools/subagent-inline`), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
   }
   if (label === "runtime") {
     const smoke = join(path, "runtime-smoke.mts");
@@ -258,18 +251,18 @@ try {
     const entries = requested.flatMap(name =>
       (manifests.get(prefix + name).pi?.extensions ?? []).map(entry => join(path, "node_modules", prefix + name, entry)));
     await runProbes(label, matrix.reverseOrders && entries.length > 1 ? [entries, [...entries].reverse()] : [entries], tools, core);
-    if (!["bundle", "web", "tools"].includes(label)) rmSync(path, { recursive: true, force: true });
+    if (!["core-tools", "web"].includes(label)) rmSync(path, { recursive: true, force: true });
   });
   if (matrix.separateRuntimeCopies) {
     // Physically separate runtime copies, not merely different API wrappers.
-    const bundle = join(consumers.get("bundle"), "node_modules", prefix + "pi-codex-minimal-tools/index.ts");
+    const [core, tools] = ["core", "tools"].map(name => join(consumers.get("core-tools"), "node_modules", `${prefix}pi-codex-${name}/index.ts`));
     const web = join(consumers.get("web"), "node_modules", prefix + "pi-codex-web-search/index.ts");
     const allTools = ["apply_patch", "web_search", "image_generation"];
-    const versions = [...runtimeVersions.get("bundle"), ...runtimeVersions.get("web")];
+    const versions = [...runtimeVersions.get("core-tools"), ...runtimeVersions.get("web")];
     if (incompatibleRuntimeLines(versions)) {
-      console.log(`SKIP unsupported bundle/web mixed roots: resolved incompatible runtime versions ${versions.join(", ")}`);
+      console.log(`SKIP unsupported core-tools/web mixed roots: resolved incompatible runtime versions ${versions.join(", ")}`);
       skipped++;
-    } else await runProbes("bundle", [[bundle, web], [web, bundle]], allTools, true);
+    } else await runProbes("core-tools", [[core, tools, web], [web, tools, core]], allTools, true);
     await mixedRuntimeProbes();
   }
   console.log(`✓ Codex (${matrix.mode}): ${checks} production tarball/Pi ${piVersion} combinations; ${skipped} out-of-range source case(s) skipped; frozen offline pnpm install; no external links or capability leakage`);

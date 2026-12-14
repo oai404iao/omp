@@ -6,11 +6,6 @@ export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const registry = "https://registry.npmjs.org/";
 
 export const workspaces = [
-  {
-    name: "@oai404iao/pi-codex-minimal-tools",
-    directory: "pi-extensions/pi-codex-minimal-tools",
-    releaseStatus: "publishable",
-  },
   { name: "@oai404iao/pi-codex-runtime", directory: "pi-extensions/pi-codex-runtime", releaseStatus: "publishable", kind: "library" },
   { name: "@oai404iao/pi-codex-core", directory: "pi-extensions/pi-codex-core", releaseStatus: "publishable" },
   { name: "@oai404iao/pi-codex-tools", directory: "pi-extensions/pi-codex-tools", releaseStatus: "publishable" },

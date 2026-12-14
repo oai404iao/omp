@@ -15,7 +15,7 @@
 
 | 现象 | 先检查 |
 | --- | --- |
-| Core 有诊断但没有 `apply_patch` | Core 不包含工具实现，同时加载 tools 或完整组合 |
+| Core 有诊断但没有 `apply_patch` | Core 不包含工具实现，同时加载 tools |
 | 搜索/图像入口有依赖却只看到一种能力 | 这是选择性入口的设计；依赖安装不等于全部能力启用 |
 | 所有工具都没出现 | `enabled`、模型是否支持/禁用、`autoEnable`、宿主工具选择 |
 | 只有一类能力缺失 | 全局 `applyPatch` / `webSearch` / `imageGeneration` 与模型覆盖 |

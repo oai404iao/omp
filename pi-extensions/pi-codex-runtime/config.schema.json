@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://unpkg.com/@oai404iao/pi-codex-runtime/config.schema.json",
-  "title": "@oai404iao/pi-codex-minimal-tools configuration",
-  "description": "Configuration for the @oai404iao/pi-codex-minimal-tools Pi extension.",
+  "title": "@oai404iao/pi-codex-runtime configuration",
+  "description": "Shared configuration for Codex extensions.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
