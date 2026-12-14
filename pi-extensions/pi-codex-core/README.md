@@ -41,16 +41,14 @@ core 只依赖共享 runtime 和传输库，不依赖 tools 或兼容外观包�
 | --- | --- |
 | `/codex-minimal-tools` | 当前模型、配置路径、profile 哈希、有效能力和 active 工具状态 |
 | `/codex-minimal-tools:doctor` | 配置/目录诊断及认证状态；`/codex-minimal-tools doctor` 为同义用法 |
-| `/service_tier` 或 `/service_tier status` | 查看会话档位和配置默认值 |
-| `/service_tier <档位>` | 选择 `auto`、`default`、`flex`、`priority` 或 `ultrafast` |
-| `/service_tier unset` | 省略请求中的 `service_tier` |
+| `/service_tier` | 打开档位选择器，默认选中当前档位。用 ↑↓ 选择，Enter 确认，Esc 取消 |
 | `/compact` | Pi 原生命令；压缩由当前 profile 与 checkpoint 状态决定 |
 
 命令沿用旧组合包名称，并不意味着 core 同时安装工具。`/image-gen` 属于 tools。
 
 ### 服务档位
 
-`config.json` 中的 `service_tier` 设定新会话的档位。省略或设为 `null` 时，请求省略该字段。显式选择 `auto` 或 `default` 时，请求发送对应值。
+`config.json` 中的 `service_tier` 设定新会话的档位。省略或设为 `null` 时，请求省略该字段。选择器提供 `auto`、`default`、`flex`、`priority`、`ultrafast` 和 `unset`。`unset` 省略请求字段，`auto` 和 `default` 会发送对应值。
 
 `/service_tier` 只保存当前会话的选择，支持 resume、`/reload`、分支、fork 和 clone。子代理的每次新请求都跟随主代理当前的档位。扩展在启用的 Responses shim 中发送档位，实际可用性由服务端按模型、端点和账号决定。
 
