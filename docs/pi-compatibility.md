@@ -170,7 +170,7 @@ Grammar eligibility 同样使用有效 context。通知和 cleanup 保持 `agent
 
 - Root SDK anchors 保持全部工作区使用精确基线，`check:pi-baseline` 同时验证声明与实际 resolved SDK。
 - Loader probes 检查每个 consumer 自己的 SDK package version 与导出 `VERSION`，覆盖 ordinary/reversed/duplicate 加载。
-- 不含凭证的离线 CLI probe 显式加载兼容 bundle；每个 consumer 在独立进程运行，避免 module globals 串扰并及时释放临时安装。
+- 不含凭证的离线 CLI probe 显式加载core 和 tools；每个 consumer 在独立进程运行，避免 module globals 串扰并及时释放临时安装。
 - Provider fixtures 像真实 SDK 一样先归一化 context；真实 SDK tests 覆盖 Standard/Lite prompts、动态工具、
   checkpoint、system authority 继承、取消后 continuation 和 JSON 参数形状。
 - Native QuickJS tests 覆盖 structured results、图片转发、权限拒绝、脱敏和 nested patch 等待 file queue 时取消。

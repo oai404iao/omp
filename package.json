@@ -56,7 +56,6 @@
     "@oai404iao/pi-codex-core": "workspace:*",
     "@oai404iao/pi-codex-tools": "workspace:*",
     "@oai404iao/pi-codex-imagegen": "workspace:*",
-    "@oai404iao/pi-codex-minimal-tools": "workspace:*",
     "@oai404iao/pi-codex-runtime": "workspace:*",
     "@oai404iao/pi-codex-web-search": "workspace:*",
     "@types/node": "26.6.11",

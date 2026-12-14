@@ -16,7 +16,7 @@ for (const short of ["runtime", "core", "imagegen", "web-search"]) {
 }
 test("bootstrap alias is not a general prerelease/latest exemption", () => {
   for (const override of [
-    { name: "@oai404iao/pi-codex-minimal-tools" }, { name: "@oai404iao/pi-subagent" },
+    { name: "@oai404iao/pi-notify" }, { name: "@oai404iao/pi-subagent" },
     { name: "@oai404iao/unknown" }, { version: "0.1.0-alpha.2" }, { version: "0.1.0" },
     { sourceCommit: "0".repeat(40) }, { sourceCommit: undefined }, { prerelease: false },
     { distTag: "latest" },
@@ -41,7 +41,7 @@ test("tools initial alias is bound to its reviewed source and exact staged-place
   for (const override of [
     { sourceCommit: candidate.sourceCommit }, { sourceCommit: "0".repeat(40) },
     { name: candidate.name }, { name: "@oai404iao/pi-codex-imagegen" },
-    { name: "@oai404iao/pi-codex-minimal-tools" }, { version: "0.1.0-alpha.2" },
+    { name: "@oai404iao/pi-notify" }, { version: "0.1.0-alpha.2" },
     { version: "0.1.0" }, { prerelease: false }, { distTag: "latest" },
   ]) assert.equal(isInitialCodexBootstrap({ ...tools, ...override }), false);
   for (const versions of [undefined, {}, [], [tools.version], ["0.0.0-stage"],

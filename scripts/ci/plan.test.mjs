@@ -34,11 +34,11 @@ function fixture() {
   return { root, git, write, commit, base: commit() };
 }
 
-test("full plan contains nine package checks, all suites, and policy in stable order", () => {
+test("full plan contains eight package checks, all suites, and policy in stable order", () => {
   const value = createPlan({ git: () => `${sha}\n` });
-  assert.equal(value.packages.length, 9);
+  assert.equal(value.packages.length, 8);
   assert.deepEqual(value.suites, ["composition", "consumers", "infrastructure"]);
-  assert.equal(tasksForPlan(value).length, 13);
+  assert.equal(tasksForPlan(value).length, 12);
   assert.equal(tasksForPlan(value)[0].id, "policy");
   assert.deepEqual(value.packages, [...value.packages].sort());
   const outputs = githubOutputs(value);
@@ -210,7 +210,7 @@ test("every planning mode fails before fallback if the current checkout has an u
 
 test("release source plans cover dependencies and consumers of the targets, not unrelated extensions", () => {
   const value = createPlan({ mode: "release", packageName: "@oai404iao/pi-codex-tools", git: () => sha });
-  const toolsChecks = ["pi-codex-imagegen", "pi-codex-minimal-tools", "pi-codex-runtime", "pi-codex-tools", "pi-codex-web-search"];
+  const toolsChecks = ["pi-codex-imagegen", "pi-codex-runtime", "pi-codex-tools", "pi-codex-web-search"];
   assert.deepEqual(value.packages, toolsChecks);
   assert.deepEqual(value.suites, ["composition", "consumers", "infrastructure"]);
   for (const id of ["pi-notify", "pi-rsi"]) {
@@ -221,7 +221,7 @@ test("release source plans cover dependencies and consumers of the targets, not 
   const batch = createPlan({ mode: "release", packageName: "@oai404iao/pi-notify,@oai404iao/pi-codex-tools", git: () => sha });
   assert.deepEqual(batch.packages, [...toolsChecks, "pi-notify"]);
   assert.deepEqual(batch.suites, ["composition", "consumers", "infrastructure"]);
-  assert.equal(createPlan({ mode: "release", git: () => sha }).packages.length, 9);
+  assert.equal(createPlan({ mode: "release", git: () => sha }).packages.length, 8);
   assert.throws(() => createPlan({ mode: "release", packageName: "", git: () => sha }), /Select at least one/);
   for (const id of ["pi-telegram-notify", "unapproved"]) {
     assert.throws(() => createPlan({ mode: "release", packageName: `@oai404iao/${id}`, git: () => sha }), /Unapproved/);

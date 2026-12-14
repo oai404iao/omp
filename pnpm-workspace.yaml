@@ -1,5 +1,4 @@
 packages:
-  - pi-extensions/pi-codex-minimal-tools
   - pi-extensions/pi-codex-runtime
   - pi-extensions/pi-codex-core
   - pi-extensions/pi-codex-tools

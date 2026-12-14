@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { readManifest, root, workspaces } from "./workspaces.mjs";
+import { readManifest, root } from "./workspaces.mjs";
 
 const expectedHashes = new Map([
   ["LICENSES/Apache-2.0.txt", "d17f227e4df5da1600391338865ce0f3055211760a36688f816941d58232d8dc"],
@@ -187,7 +187,6 @@ check(
 
 const projectLicense = read("LICENSE");
 for (const name of [
-  "pi-codex-minimal-tools",
   "pi-subagent",
   "pi-notify",
   "pi-rsi",
@@ -200,7 +199,6 @@ for (const name of [
 }
 
 const codexDirectory = "pi-extensions/pi-codex-runtime";
-const codexManifest = readManifest("pi-extensions/pi-codex-minimal-tools");
 const codexNotice = text(`${codexDirectory}/THIRD_PARTY_NOTICES.md`);
 const codexReservedTools = text("pi-extensions/pi-codex-runtime/src/codex-reserved-tools.ts");
 const codexReservedProvenancePath =
@@ -208,19 +206,6 @@ const codexReservedProvenancePath =
 const codexReservedProvenance = JSON.parse(text(codexReservedProvenancePath));
 const astraProvenance = JSON.parse(
   text(`${codexDirectory}/provenance/openai-codex-ddea03ad-astra.json`),
-);
-const codexWorkspace = workspaces.find(({ name }) => name === "@oai404iao/pi-codex-minimal-tools");
-check(
-  codexManifest.private !== true,
-  "pi-codex-minimal-tools must be non-private for its approved npm bootstrap",
-);
-check(
-  codexWorkspace?.releaseStatus === "publishable",
-  "pi-codex-minimal-tools must enter the guarded publishable release track after bootstrap",
-);
-check(
-  text("pi-extensions/pi-codex-minimal-tools/THIRD_PARTY_NOTICES.md").includes("@oai404iao/pi-codex-runtime"),
-  "pi-codex-minimal-tools must identify its dependency license owner",
 );
 check(
   codexNotice.includes(codexRevision),

@@ -208,7 +208,7 @@ export async function standaloneWebSearch(
 	const model = ctx.model;
 	if (!model || !ctx.modelRegistry) throw new Error("No active model is available for standalone web search.");
 	let settings = loadModelSettings({ ...model, baseUrl: undefined }, ctx.cwd);
-	if (!settings.enabled) throw new Error("pi-codex-minimal-tools is disabled.");
+	if (!settings.enabled) throw new Error("Codex tools are disabled.");
 	if (!settings.webSearch) throw new Error("Web search is disabled by global settings.");
 	if (settings.webSearchImplementation !== "standalone") {
 		throw new Error(`Standalone web search is not enabled for ${model.provider}/${model.id}.`);

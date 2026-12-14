@@ -33,7 +33,7 @@ pnpm install --frozen-lockfile --ignore-scripts
 pi -e ./pi-extensions/pi-subagent
 
 # 完整 Codex 组合：与上面的命令分开运行
-pi -e ./pi-extensions/pi-codex-minimal-tools
+pi -e ./pi-extensions/pi-codex-core -e ./pi-extensions/pi-codex-tools
 
 # 只试本地桌面通知
 pi -e ./pi-extensions/pi-notify
@@ -56,12 +56,6 @@ Pi 默认写入个人安装配置。需要项目级安装时加 `-l`，其声明
 预发布 Codex 包显式选择 `@next` 或已核实的精确版本，不要以 `latest` 判断稳定性。
 仓库 manifest 的版本号不是可直接安装的注册表清单。
 
-### 只组合引擎和工具
-
-```bash
-pi -e ./pi-extensions/pi-codex-core -e ./pi-extensions/pi-codex-tools
-```
-
 Runtime 是共享库，不单独作为 Pi 扩展加载。Core 不注册补丁、搜索或图像工具。
 需要更细选择时阅读[包组合](codex-packages.md)，不要同时加载旧单体版与新能力包。
 
@@ -74,7 +68,7 @@ Pi 的认证，也不会根据相近模型名猜测端点能力。
 
 | 加载内容 | 检查方法 |
 | --- | --- |
-| Core 或完整组合 | 按 [core README](../pi-extensions/pi-codex-core/README.md)检查诊断、当前模型 profile 与传输 |
+| Core | 按 [core README](../pi-extensions/pi-codex-core/README.md)检查诊断、当前模型 profile 与传输 |
 | Tools | 按 [tools README](../pi-extensions/pi-codex-tools/README.md)核对工具注册、全局开关与模型支持 |
 | Subagent | 按 [subagent README](../pi-extensions/pi-subagent/README.md)发出一个小型只读任务，再读取消息或最终结果 |
 | 通知 | 先阅读所选通知包配置；Telegram 的手动测试会真正外发，桌面通知需要终端支持 |

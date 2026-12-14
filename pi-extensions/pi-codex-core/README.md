@@ -4,7 +4,7 @@
 
 为 Pi 的精确模型 profile 提供 Codex Responses 引擎：Standard/Lite 请求格式、SSE/WebSocket、连接预热、安全续传、原生压缩，以及状态诊断和 `/service_tier` 命令。
 
-适合只需要传输/压缩增强，或想自己组合工具的用户。**core 不注册 `apply_patch`、`web_search` 或 `image_generation`。** 需要这些工具时另加 [tools](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-tools#readme)，需要一次加载全部功能则使用 [组合包](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-minimal-tools#readme)。本地看图使用 Pi 原生 `read`。
+适合只需要传输/压缩增强，或想自己组合工具的用户。**core 不注册 `apply_patch`、`web_search` 或 `image_generation`。** 需要这些工具时另加 [tools](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-tools#readme)。本地看图使用 Pi 原生 `read`。
 
 要求 Node.js ≥22.19.0、Pi ≥1.5.2；仅验证 Pi 1.5.2。
 
@@ -182,7 +182,7 @@ GPT-6.2 的默认值和生效条件见 [runtime 内置兼容性默认值](https:
 
 | 现象 | 检查方法 |
 | --- | --- |
-| 装了 core 却没有补丁/搜索/图片 | 这是预期隔离；安装 tools 或组合包 |
+| 装了 core 却没有补丁/搜索/图片 | 这是预期隔离；安装 tools |
 | profile 有配置但引擎未激活 | doctor 检查精确 ID、`enabled`、Pi API 类型和实际认证端点 |
 | `endpoint policy` 尚未解析 | 首个请求前正常；列表不会为了显示而额外刷新认证 |
 | WS 不预热或使用 SSE | 检查全局 WS 开关、profile、端点白名单以及 active codemode/tool-search |

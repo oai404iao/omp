@@ -266,7 +266,7 @@ npm ownership、provenance、源码权利、tag 身份或仓库元数据不确�
 | `bootstrap` | 非 private | 仅本地一次性 `release:bootstrap-artifacts` |
 | `publishable` | 非 private | 正常受保护 workflow |
 
-当前登记 9 个 publishable 工作区：6 个 Codex 包，以及 subagent、pi-notify 和 pi-rsi。
+当前登记 8 个 publishable 工作区：5 个 Codex 包，以及 subagent、pi-notify 和 pi-rsi。
 独立扩展的首发身份见 [pi-notify 核验记录](docs/audits/pi-notify-bootstrap-activation.md)和
 [pi-rsi 核验记录](docs/audits/pi-rsi-bootstrap-activation.md)。
 已移除的 external-thinking、keep-defaults、tree-continue、telegram-notify 和未发布 Code Mode 实验不能进入新批次；
@@ -364,7 +364,7 @@ Changesets prerelease mode 不支持此选项。随后正常运行 Changesets，
 | 上述两包后续稳定版 `0.1.3` | `16dccb8953b717670c34fe978c79c07d592ca7e2` |
 | external-thinking `0.1.0`，npm gitHead／tag／Release 一致，现已移除 | `aae803f4b25603991d9375c602cf35da1df922b0` |
 | subagent `0.2.0`，当时已核实 gitHead／latest，已配置 trusted publisher | `ef42984c0e40ef1f26ead4b4c7d149b21280e66b` |
-| minimal-tools `1.3.0` 手动 bootstrap，后进入 guarded artifacts | `596d799c6f7db3508b6d46bb05cdca6ea9e3b716`；Apache source map 在 runtime `provenance/`，Responses Lite 边界保留在包 README／notice |
+| minimal-tools `1.3.0` 手动 bootstrap，现已移出工作区 | `596d799c6f7db3508b6d46bb05cdca6ea9e3b716`；Apache source map 在 runtime `provenance/`，Responses Lite 边界保留在包 README／notice |
 | runtime／core／imagegen／web-search `0.1.0-alpha.1` 手动首发，identity、下载 tarball SHA-512、trusted publisher 已核实 | `32ba01f3c08b7fd63d09e9b2373cf081c4525533`；[激活审计](docs/audits/codex-bootstrap-activation.md) |
 | tools `0.1.0-alpha.1` 手动首发及独立激活完成 | `b9deaba6ba07d87c048e474b2ddc977f3bd2b442`；[tools 激活审计](docs/audits/codex-tools-bootstrap-activation.md) |
 | notify `0.1.0` 手动首发已核验；维护者确认 npm 授权后启用受保护流程 | `915f7e4811de6f737607005f4da758fe86393c14`；[notify 核验与激活记录](docs/audits/pi-notify-bootstrap-activation.md) |

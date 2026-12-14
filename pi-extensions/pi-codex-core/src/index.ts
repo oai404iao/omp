@@ -48,7 +48,7 @@ function statusLines(pi: ExtensionAPI, ctx: ExtensionContext): string[] {
 	const modelProfile = modelSettings.modelProfile;
 	const active = new Set(pi.getActiveTools?.() ?? []);
 	return [
-		"Codex Minimal Tools",
+		"Codex Core",
 		`model: ${modelKey(model)}`,
 		`config: ${configPath()}`,
 		`models: ${modelsPath()}`,
@@ -99,7 +99,7 @@ function registerDiagnosticCommand(pi: ExtensionAPI): void {
 		ctx.ui.notify(lines.join("\n"), "info");
 	};
 	pi.registerCommand("codex-minimal-tools", {
-		description: "Show Codex Minimal Tools status. Usage: /codex-minimal-tools | /codex-minimal-tools:doctor",
+		description: "Show Codex Core status. Usage: /codex-minimal-tools | /codex-minimal-tools:doctor",
 		handler: async (args: string, ctx) => {
 			const subcommand = args.trim().split(/\s+/, 1)[0]?.toLowerCase();
 			if (subcommand === "doctor") {

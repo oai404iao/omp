@@ -2,7 +2,7 @@
 
 给 Pi 增加 `apply_patch`、`web_search` 和 `image_generation`，包括执行、流式预览、结果显示、图片保存与后台 `/image-gen` 命令。
 
-适合需要这些工具、但想自行选择模型引擎的用户。**本包不加载 Responses 引擎**，唯一工作区依赖是 runtime。独立搜索/生图和 function 补丁可以单独使用；custom 补丁与 hosted 搜索还需要 [core](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-core#readme)。希望一次安装两者，请用 [组合包](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-minimal-tools#readme)。
+适合需要这些工具、但想自行选择模型引擎的用户。**本包不加载 Responses 引擎**，唯一工作区依赖是 runtime。独立搜索/生图和 function 补丁可以单独使用；custom 补丁与 hosted 搜索还需要 [core](https://github.com/oai404iao/omp/tree/main/pi-extensions/pi-codex-core#readme)。
 
 要求 Node.js ≥22.19.0、Pi ≥1.5.2；仅验证 Pi 1.5.2。
 
@@ -38,7 +38,7 @@ pi -e ./pi-extensions/pi-codex-core -e ./pi-extensions/pi-codex-tools
 
 公开选择性入口用于扩展/SDK 组合；只想用 Pi 包管理器装一个能力，可用对应兼容包。选择性加载不等于依赖安装隔离：它们仍依赖统一 tools 包，但不会注册另一项能力。
 
-broker 按能力去重，兼容包、tools 与组合包可按任意顺序加载。要求兼容的 runtime broker；与不支持 broker 的旧单体混装不在保障范围内。`./internal/*` 仅作内部接线，不是稳定公共 API。
+broker 按能力去重，兼容包与 tools 可按任意顺序加载。要求兼容的 runtime broker；与不支持 broker 的旧单体混装不在保障范围内。`./internal/*` 仅作内部接线，不是稳定公共 API。
 
 | 实现 | 是否需要 core | 额外条件 |
 | --- | --- | --- |

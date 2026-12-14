@@ -16,7 +16,7 @@ Node.js ≥22.19.0 和 pnpm 12.4.1。
 
 | 需要 | 文档 |
 | --- | --- |
-| 一次加载 Codex 引擎与三类工具 | [pi-codex-minimal-tools](pi-extensions/pi-codex-minimal-tools/README.md) |
+| 同时加载 Codex 引擎与三类工具 | [core + tools](docs/codex-packages.md#ownership) |
 | 只加载 Responses 引擎、传输与压缩 | [pi-codex-core](pi-extensions/pi-codex-core/README.md) |
 | 加载补丁、搜索与独立图像生成 | [pi-codex-tools](pi-extensions/pi-codex-tools/README.md) |
 | 只启用搜索或图像生成 | [pi-codex-web-search](pi-extensions/pi-codex-web-search/README.md)、[pi-codex-imagegen](pi-extensions/pi-codex-imagegen/README.md) |
@@ -25,7 +25,7 @@ Node.js ≥22.19.0 和 pnpm 12.4.1。
 | 给最近一条指令或会话树中的历史回答记录本地反馈 | [pi-rsi](pi-extensions/pi-rsi/README.md) |
 | 开发包间共享配置、身份或 broker 集成 | [pi-codex-runtime](pi-extensions/pi-codex-runtime/README.md)，库，不是扩展 |
 
-Core 本身不提供 `apply_patch`；需要补丁时同时加载 tools，或使用完整组合包。
+Core 本身不提供 `apply_patch`；需要补丁时同时加载 tools。
 只选择搜索/图像入口并不会隔离其 tools 依赖。详见 [Codex 包组合](docs/codex-packages.md)。
 
 <a id="local-development"></a>
@@ -47,7 +47,7 @@ pi -e ./pi-extensions/pi-subagent
 ## 升级前先读
 
 - 子代理使用异步多代理 v2 API，旧同步工具与配置不再适用，先读[迁移指南](pi-extensions/pi-subagent/README.md#breaking-migration)。
-- 不要把旧单体 minimal-tools 或旧 broker 与新的能力包混装；重复加载去重只适用于
+- 不要把旧单体 或旧 broker 与新的能力包混装；重复加载去重只适用于
   [broker 兼容的组合](docs/codex-packages.md#broker-and-lifecycle-contract)。
 - `pi-telegram-notify` 已退出 OMP 工作区；现有用户可[迁移到 `pi-notify`](docs/configuration.md#notification-migration)。
 - `external-thinking`、`pi-keep-defaults`、`pi-tree-continue` 和 `pi-code-mode`

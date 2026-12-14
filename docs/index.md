@@ -14,7 +14,7 @@
 
 | 能力 | 使用指南 |
 | --- | --- |
-| Codex 完整组合 | [minimal-tools](../pi-extensions/pi-codex-minimal-tools/README.md) |
+| Codex 引擎与三类工具 | [core + tools](codex-packages.md#ownership) |
 | Responses 引擎与压缩 | [core](../pi-extensions/pi-codex-core/README.md) |
 | 补丁、搜索、图像生成 | [tools](../pi-extensions/pi-codex-tools/README.md) |
 | 单项兼容入口 | [web-search](../pi-extensions/pi-codex-web-search/README.md)、[imagegen](../pi-extensions/pi-codex-imagegen/README.md) |
@@ -50,4 +50,3 @@
 
 注册表历史见[初始激活审计](audits/codex-bootstrap-activation.md)和
 [tools 激活审计](audits/codex-tools-bootstrap-activation.md)。
-旧 `1.3.0` minimal-tools tarball 内的 README/notice 仍是首发阶段快照，不能据此判断当前发布资格。

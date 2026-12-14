@@ -71,8 +71,8 @@ test("bootstrap packages stay out of guarded release artifacts", () => {
 });
 
 test("activated standalone extensions have independent guarded targets, not bootstrap targets", () => {
-  assert.equal(workspaces.length, 9);
-  assert.equal(publishableWorkspaces.length, 9);
+  assert.equal(workspaces.length, 8);
+  assert.equal(publishableWorkspaces.length, 8);
   for (const name of ["@oai404iao/pi-notify", "@oai404iao/pi-rsi"]) {
     const target = workspaces.find(entry => entry.name === name);
     assert.equal(target.releaseStatus, "publishable");

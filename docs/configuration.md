@@ -28,7 +28,7 @@ Runtime 的 `piUserDir()` 按下列顺序解析 `<codex-agent-dir>`：
 为避免宿主与插件目录选择不同，需要自定义路径时显式设置 `PI_CODING_AGENT_DIR`。
 Codex 的 `loadSettings(cwd)` 不读取项目覆盖；当前工作目录不是选择这份配置的依据。
 
-无论加载完整组合、core、tools，还是搜索/图像兼容入口，都使用上面的旧共享路径。
+无论加载 core、tools，还是搜索/图像兼容入口，都使用上面的旧共享路径。
 不要创建 `extensions/pi-codex-core/` 等平行配置目录。Schema 和默认 catalog 由 runtime
 统一维护，入口见 [runtime README](../pi-extensions/pi-codex-runtime/README.md)。
 

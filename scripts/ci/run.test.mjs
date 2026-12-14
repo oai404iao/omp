@@ -22,7 +22,7 @@ test("policy precedes the bounded pool; every task is timed and ordered determin
   } });
   assert.equal(peak, 2);
   assert.equal(result.status, "passed");
-  assert.equal(result.tasks.length, 13);
+  assert.equal(result.tasks.length, 12);
   assert.equal(result.tasks[0].id, "policy");
   for (const entry of result.tasks) {
     assert.equal(entry.status, "passed");
@@ -81,7 +81,7 @@ test("explicit policy prerequisite mode runs the remaining bounded tasks only", 
   } });
   assert.equal(result.status, "passed");
   assert.equal(result.policySkipped, true);
-  assert.equal(result.tasks.length, 12);
+  assert.equal(result.tasks.length, 11);
   assert.ok(!calls.includes("policy"));
   assert.equal(parseRunArgs(["--skip-policy"]).skipPolicy, true);
   await assert.rejects(executePlan(full(), { skipPolicy: true, task: "policy" }), /skip-policy/);
@@ -114,7 +114,7 @@ test("packages-only mode runs planned packages with heavy packages scheduled fir
     return 0;
   } });
   assert.equal(result.status, "passed");
-  assert.equal(result.tasks.length, 9);
+  assert.equal(result.tasks.length, 8);
   assert.ok(calls.every(id => id.startsWith("package:")));
   assert.deepEqual(calls.slice(0, 4), ["package:pi-subagent", "package:pi-codex-core",
     "package:pi-codex-tools", "package:pi-codex-runtime"]);

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import core from "@oai404iao/pi-codex-core";
-import bundle from "@oai404iao/pi-codex-minimal-tools";
+import tools from "@oai404iao/pi-codex-tools";
 import { getCodexBroker } from "@oai404iao/pi-codex-runtime";
 import {
 	compositionModel, createCompositionHost, withCompositionDirectory, writeCompositionConfig,
 } from "./support/composition-host.js";
 
-for (const [name, install] of [["core", core], ["bundle", bundle]] as const) {
+for (const [name, factories] of [["core", [core]], ["core+tools", [core, tools]]] as const) {
 	test(`${name}: removed settings preserve opaque checkpoint guards without image fallback`, t =>
 		withCompositionDirectory(async directory => {
 			writeCompositionConfig(directory, {
@@ -32,7 +32,7 @@ for (const [name, install] of [["core", core], ["bundle", bundle]] as const) {
 				throw new Error("Legacy settings must not initiate authentication");
 			};
 			try {
-				assert.doesNotThrow(() => install(host.api()));
+				assert.doesNotThrow(() => factories.forEach(install => install(host.api())));
 				assert.equal(host.providers.size, 2, "legacy settings must not unload core");
 				assert.equal(host.handlers.get("context")?.length, 1);
 				assert.equal(host.handlers.get("session_before_compact")?.length, 1);

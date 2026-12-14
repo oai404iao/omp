@@ -53,15 +53,13 @@ export function codexConsumerMatrix(mode = "full") {
     ["core-image", ["pi-codex-core", "pi-codex-imagegen"], ["image_generation"], true],
     ["web-image", ["pi-codex-web-search", "pi-codex-imagegen"], ["web_search", "image_generation"], false],
     ["all", ["pi-codex-core", "pi-codex-tools", "pi-codex-web-search", "pi-codex-imagegen"], ["apply_patch", "web_search", "image_generation"], true],
-    ["bundle", ["pi-codex-minimal-tools"], ["apply_patch", "web_search", "image_generation"], true],
-    ["duplicate", ["pi-codex-minimal-tools", "pi-codex-core", "pi-codex-web-search", "pi-codex-imagegen"], ["apply_patch", "web_search", "image_generation"], true],
     ["subagent", ["pi-subagent"], [], false],
     ["subagent-no-optional", ["pi-subagent"], [], false],
   ];
   return {
     mode,
     consumers: mode === "full" ? consumers : consumers.filter(([label]) =>
-      ["runtime", "core", "tools", "web", "image", "bundle", "subagent", "subagent-no-optional"].includes(label)),
+      ["runtime", "core", "tools", "web", "image", "subagent", "subagent-no-optional"].includes(label)),
     reverseOrders: mode === "full",
     capabilityMasks: [],
     separateRuntimeCopies: mode === "full",
