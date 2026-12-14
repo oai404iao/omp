@@ -271,7 +271,7 @@ importers:
   pi-extensions/pi-codex-core:
     dependencies:
       "@oai404iao/pi-codex-runtime":
-        specifier: ^3.2.0
+        specifier: ^4.0.0
         version: link:../pi-codex-runtime
       https-proxy-agent:
         specifier: ^9.1.0
@@ -310,7 +310,7 @@ importers:
   pi-extensions/pi-codex-imagegen:
     dependencies:
       "@oai404iao/pi-codex-tools":
-        specifier: ^0.3.0
+        specifier: ^0.4.0
         version: link:../pi-codex-tools
     devDependencies:
       "@earendil-works/pi-ai":
@@ -360,7 +360,7 @@ importers:
   pi-extensions/pi-codex-tools:
     dependencies:
       "@oai404iao/pi-codex-runtime":
-        specifier: ^3.2.0
+        specifier: ^4.0.0
         version: link:../pi-codex-runtime
       "@silvia-odwyer/photon-node":
         specifier: 0.3.4
@@ -390,7 +390,7 @@ importers:
   pi-extensions/pi-codex-web-search:
     dependencies:
       "@oai404iao/pi-codex-tools":
-        specifier: ^0.3.0
+        specifier: ^0.4.0
         version: link:../pi-codex-tools
     devDependencies:
       "@earendil-works/pi-ai":
@@ -452,7 +452,7 @@ importers:
         version: 7.0.2
     optionalDependencies:
       "@oai404iao/pi-codex-runtime":
-        specifier: ^3.2.0
+        specifier: ^4.0.0
         version: link:../pi-codex-runtime
 packages:
   "@anthropic-ai/sdk@0.129.0":
