@@ -122,6 +122,9 @@ export function createApplyPatchToolDefinition(options: { cwd?: string; deferRen
 		label: "Apply Patch",
 		description: "The `apply_patch` tool can be used to edit files. Pass the Codex patch text as the `input` argument.",
 		promptSnippet: "Edit files using the Codex patch format.",
+		promptGuidelines: [
+			"Prefer `apply_patch` for targeted file edits and small file creation, especially when the change can be expressed as a clear, reviewable diff. Use shell commands or scripts when they are a better fit, such as for bulk transformations, generated content, or structured data processing.",
+		],
 		parameters: applyPatchToolSchema,
 		outputSchema: applyPatchOutputSchema,
 		prepareLoadout(loadout: ToolLoadout): ToolLoadoutChanges | undefined {
