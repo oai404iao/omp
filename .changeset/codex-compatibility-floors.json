@@ -1,4 +1,5 @@
 {
+  "@oai404iao/pi-subagent": { "@oai404iao/pi-codex-runtime": "^4.0.0" },
   "@oai404iao/pi-codex-core": { "@oai404iao/pi-codex-runtime": "^4.0.0" },
   "@oai404iao/pi-codex-tools": { "@oai404iao/pi-codex-runtime": "^4.0.0" },
   "@oai404iao/pi-codex-web-search": { "@oai404iao/pi-codex-tools": "^0.4.0" },
