@@ -18,6 +18,7 @@ export interface CodexGlobalSettings {
 	autoEnable: boolean;
 	webSocketEnabled: boolean;
 	service_tier: ServiceTier | null;
+	readAudio?: boolean;
 	applyPatch: boolean;
 	webSearch: false | { mode: NonNullable<WebSearchProfile["mode"]> };
 	imageGeneration: boolean;
@@ -36,6 +37,7 @@ export const DEFAULT_GLOBAL_SETTINGS: Readonly<CodexGlobalSettings> = {
 	autoEnable: true,
 	webSocketEnabled: true,
 	service_tier: null,
+	readAudio: true,
 	applyPatch: true,
 	webSearch: { mode: DEFAULT_WEB_SEARCH_MODE },
 	imageGeneration: true,
@@ -153,6 +155,7 @@ export function loadSettings(_cwd?: string): CodexMinimalToolsSettings {
 		autoEnable: boolSetting(raw, "autoEnable"),
 		webSocketEnabled: boolSetting(raw, "webSocketEnabled"),
 		service_tier: isServiceTier(raw.service_tier) ? raw.service_tier : DEFAULT_GLOBAL_SETTINGS.service_tier,
+		readAudio: boolSetting(raw, "readAudio"),
 		applyPatch: boolSetting(raw, "applyPatch"),
 		webSearch: raw.webSearch === false ? false : {
 			mode: webSearchMode === "cached" || webSearchMode === "indexed" || webSearchMode === "live"

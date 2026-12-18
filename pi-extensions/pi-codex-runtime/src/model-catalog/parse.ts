@@ -52,12 +52,14 @@ function sanitizeResponses(
 	}
 	diagnoseUnknownKeys(
 		value,
-		["providerShim", "endpoint", "mode", "reasoningSummary", "systemPromptPlacement", "transport", "websocketPrewarm",
+		["audioInput", "providerShim", "endpoint", "mode", "reasoningSummary", "systemPromptPlacement", "transport", "websocketPrewarm",
 			"supportsVerbosity", "defaultVerbosity", "defaultReasoningEffort", "supportsReasoningSummary"],
 		`${path}.responses`,
 		diagnostics,
 	);
 	const result: ResponsesProfilePatch = {};
+	if (typeof value.audioInput === "boolean") result.audioInput = value.audioInput;
+	else if (value.audioInput !== undefined) diagnostics.push(`${path}: responses.audioInput must be boolean`);
 	if (typeof value.providerShim === "boolean") result.providerShim = value.providerShim;
 	else if (value.providerShim !== undefined) diagnostics.push(`${path}: responses.providerShim must be boolean`);
 	if (value.endpoint !== undefined) diagnostics.push(`${path}: responses.endpoint was removed and is ignored; endpoint protocol follows Pi's model api.`);

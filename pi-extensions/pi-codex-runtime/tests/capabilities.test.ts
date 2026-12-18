@@ -25,8 +25,9 @@ const openai55 = { provider: "openai", id: "gpt-5.5", input: ["text", "image"] }
 
 test("tool capabilities come from the exact model profile and input modalities", () => withAgentDir(() => {
 	const codex = computeToolCapabilities(codex55, DEFAULT_SETTINGS);
+	assert.equal(codex.read_audio.enabled, false);
 	assert.equal(codex.image_generation.enabled, true);
-	assert.deepEqual(Object.keys(codex), ["image_generation", "apply_patch", "web_search"]);
+	assert.deepEqual(Object.keys(codex), ["read_audio", "image_generation", "apply_patch", "web_search"]);
 	assert.equal(codex.apply_patch.enabled, true);
 	assert.equal(codex.web_search.enabled, true);
 
@@ -84,4 +85,15 @@ test("endpoint tool denial is reflected in capability projection without disabli
 	assert.equal(capabilities.apply_patch.enabled, true);
 	assert.equal(capabilities.web_search.enabled, false);
 	assert.equal(capabilities.image_generation.enabled, false);
+}));
+
+test("read_audio follows model input across Responses providers and honors opt-out", () => withAgentDir(() => {
+	const model = { provider: "openai", id: "gpt-6.3-astra", api: "openai-responses" };
+	const subscription = { ...model, provider: "openai-codex", api: "openai-codex-responses", baseUrl: "https://gateway.invalid" };
+	assert.equal(computeToolCapabilities(model, DEFAULT_SETTINGS).read_audio.enabled, true);
+	assert.equal(computeToolCapabilities(subscription, DEFAULT_SETTINGS).read_audio.enabled, true);
+	assert.equal(computeToolCapabilities({ ...subscription, id: "GPT-6.3-ASTRA" }, DEFAULT_SETTINGS).read_audio.enabled, true);
+	assert.equal(computeToolCapabilities({ ...openai55, input: ["text", "audio"] }, DEFAULT_SETTINGS).read_audio.enabled, true);
+	assert.equal(computeToolCapabilities({ ...model, id: "gpt-6.2-astra" }, DEFAULT_SETTINGS).read_audio.enabled, false);
+	assert.equal(computeToolCapabilities(model, { ...DEFAULT_SETTINGS, readAudio: false }).read_audio.enabled, false);
 }));

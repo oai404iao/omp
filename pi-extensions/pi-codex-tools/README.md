@@ -239,3 +239,7 @@ pnpm run test:codex-packages
 - [配置与迁移参考（仓库）](https://github.com/oai404iao/omp/blob/main/pi-extensions/pi-codex-runtime/reference/configuration.md)
 - [组合与生命周期（仓库）](https://github.com/oai404iao/omp/blob/main/docs/codex-packages.md)
 - [LICENSE](LICENSE)、[第三方声明](THIRD_PARTY_NOTICES.md)
+
+## read_audio
+
+默认开启，可在 `config.json` 中设置 `readAudio: false` 关闭。启用需要配套 core、受信任的 Linux 工作区，以及支持音频输入的 Responses 模型。关闭工具不影响用户附件或已有录音回放。只允许模型直接调用 `read_audio({path})`，不替代 `read`，不经 codemode。读取范围是当前工作目录内的普通文件，需要 `/proc/self/fd`。路径可能留在工具调用记录中，成功后会话保存完整录音。格式、限制和配置见 [core 原生音频输入](../pi-codex-core/README.md#原生音频输入)。

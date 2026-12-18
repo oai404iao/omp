@@ -4,7 +4,19 @@ import type { GrammarInputBuffer } from "./sampling.js";
 
 type MessageRole = Context["messages"][number]["role"];
 
-export type Message = Context["messages"][number];
+type PiMessage = Context["messages"][number];
+export type AudioMime = "audio/wav" | "audio/mpeg" | "audio/mp4" | "audio/webm" | "audio/ogg";
+export type AudioContent = { type: "audio"; data: string; mimeType: AudioMime };
+export type InputPart = import("@earendil-works/pi-ai").TextContent | import("@earendil-works/pi-ai").ImageContent | AudioContent;
+export type Message = Exclude<PiMessage, { role: "user" | "toolResult" }>
+	| (Omit<Extract<PiMessage, { role: "user" }>, "content"> & { content: string | InputPart[] })
+	| (Omit<Extract<PiMessage, { role: "toolResult" }>, "content"> & { content: InputPart[] });
+export type AudioContext = Omit<Context, "messages"> & { messages: Message[] };
+export type AudioWire = { type: "input_audio"; audio_url: string };
+type WirePart = AudioWire | { type: "input_text"; text: string } | { type: "input_image"; detail: "auto"; image_url: string };
+export type ResponsesInput = Array<import("openai/resources/responses/responses.js").ResponseInput[number]
+	| { role: "user"; content: WirePart[] }
+	| { type: "function_call_output" | "custom_tool_call_output"; call_id: string; output: WirePart[] | string }>;
 
 export interface ImageGenerationCallItem {
 	type: "image_generation_call";
@@ -116,3 +128,5 @@ export type CustomToolCallState = {
 };
 
 export type OutputState = ReasoningState | MessageState | FunctionCallState | CustomToolCallState;
+
+export type AudioEnvelope = { kind: "omp.audio"; v: 1; clips: AudioContent[] };

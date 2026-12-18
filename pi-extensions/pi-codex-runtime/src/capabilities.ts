@@ -1,7 +1,8 @@
+import type { ResolvedCodexModelSettings } from "./model-catalog/runtime.js";
 import type { CodexMinimalToolsSettings } from "./settings.js";
 import { loadModelSettings } from "./model-catalog/runtime.js";
 
-export const PACKAGE_TOOL_NAMES = ["image_generation", "apply_patch", "web_search"] as const;
+export const PACKAGE_TOOL_NAMES = ["image_generation", "apply_patch", "web_search", "read_audio"] as const;
 export type PackageToolName = (typeof PACKAGE_TOOL_NAMES)[number];
 export const NATIVE_MUTATION_TOOL_NAMES = ["edit", "write"] as const;
 
@@ -29,18 +30,28 @@ export function modelKey(model: ModelLike | undefined): string {
 	return `${model.provider ?? "unknown"}/${model.id ?? model.name ?? "unknown"}`;
 }
 
-export function supportsImageInput(model: ModelLike | undefined): boolean {
-	const inputs = [
+function inputModalities(model: ModelLike | undefined) {
+	return [
 		...(model?.input ?? []),
 		...(model?.capabilities?.input ?? []),
 		...(model?.capabilities?.inputModalities ?? []),
 	].map((value) => value.toLowerCase());
+}
+
+export function supportsAudioInput({ model, settings }: AudioTarget): boolean {
+	return !!settings.providerShimActive && !settings.requestBlockedReason
+		&& (inputModalities(model).includes("audio") || settings.modelProfile?.effective.responses.audioInput === true);
+}
+
+export function supportsImageInput(model: ModelLike | undefined): boolean {
+	const inputs = inputModalities(model);
 	return inputs.includes("image") || inputs.includes("images") || inputs.includes("vision");
 }
 
 export function computeToolCapabilities(model: ModelLike | undefined, settings: CodexMinimalToolsSettings): ToolCapabilityMap {
 	if (!settings.enabled) {
 		return {
+			read_audio: { enabled: false, reason: "audio unavailable" },
 			image_generation: { enabled: false, reason: "package disabled" },
 			apply_patch: { enabled: false, reason: "package disabled" },
 			web_search: { enabled: false, reason: "package disabled" },
@@ -51,6 +62,7 @@ export function computeToolCapabilities(model: ModelLike | undefined, settings: 
 	const profile = modelSettings.modelProfile?.effective;
 	if (!profile || !profile.enabled) {
 		return {
+			read_audio: { enabled: false, reason: "audio unavailable" },
 			image_generation: { enabled: false, reason: "model has no enabled model catalog profile" },
 			apply_patch: { enabled: false, reason: "model has no enabled model catalog profile" },
 			web_search: { enabled: false, reason: "model has no enabled model catalog profile" },
@@ -63,6 +75,10 @@ export function computeToolCapabilities(model: ModelLike | undefined, settings: 
 	const providerShimActive = modelSettings.providerShimActive;
 
 	return {
+		read_audio: {
+			enabled: !!settings.readAudio && supportsAudioInput({ model: model ?? {}, settings: modelSettings }),
+			reason: "requires readAudio and a Responses model with audio input",
+		},
 		image_generation: !settings.imageGeneration
 			? { enabled: false, reason: "image generation disabled by global setting" }
 			: imageGeneration === "standalone" && !modelSettings.imageGeneration
@@ -137,4 +153,10 @@ export function computeNextActiveTools(currentActive: readonly string[], model: 
 		removed,
 		preserved: currentActive.filter((name) => !PACKAGE_TOOL_NAMES.includes(name as PackageToolName) && activeTools.includes(name)),
 	};
+}
+
+export type AudioUse = "user" | "tool";
+export interface AudioTarget {
+	model: ModelLike;
+	settings: ResolvedCodexModelSettings;
 }

@@ -10,7 +10,11 @@ import type {
 	SessionContext,
 	SessionEntry,
 } from "@earendil-works/pi-coding-agent";
-import { buildSessionContext } from "@earendil-works/pi-coding-agent";
+import { audioTarget, consumeAudio, hasAudio, projectAudio } from "./audio.js";
+import { audioManifest, AudioError } from "@oai404iao/pi-codex-runtime/internal/providers/responses/audio";
+import { convertResponsesMessages } from "@oai404iao/pi-codex-runtime/internal/providers/responses/messages";
+import type { AudioContent, AudioEnvelope } from "@oai404iao/pi-codex-runtime/internal/providers/responses/types";
+import { buildSessionContext, convertToLlm } from "@earendil-works/pi-coding-agent";
 import { sanitizeNativeCompactionOutput, syntheticNativeAssistant } from "./adapter/compaction/checkpoint.js";
 import { requestOpenAINativeCompaction } from "./adapter/compaction/request.js";
 import { normalizeNativeCompactionToolPairs } from "./adapter/compaction/tool-pairs.js";
@@ -236,6 +240,13 @@ export function applyNativeCompactionContext(
 	return messages;
 }
 
+function retainedAudio(output?: unknown[]) {
+	return output?.some(item => {
+		const content = asRecord(item)?.content;
+		return Array.isArray(content) && content.some(part => asRecord(part)?.type === "input_audio");
+	}) ?? false;
+}
+
 function compactionSummary(): string {
 	return "OpenAI Responses compaction replaced the earlier conversation. The opaque encrypted compaction state is preserved in this session by pi-codex-core.";
 }
@@ -250,13 +261,34 @@ async function buildNativeCompactionContext(
 	const session = buildSessionContext(event.branchEntries, ctx.sessionManager.getLeafId());
 	return {
 		systemPrompt: forcedPrompt ?? (getCurrentSystemMessage(session.messages) ? getCurrentSystemPrompt(session.messages) : ctx.getSystemPrompt()),
-		messages: applyNativeCompactionContext(
-			session.messages,
-			event.branchEntries,
-			model,
-		).filter((message) => message.role !== "system") as Context["messages"],
+		messages: convertToLlm(projectAudio(applyNativeCompactionContext(session.messages, event.branchEntries, model), ctx))
+			.filter(message => message.role !== "system"),
 		tools: activeToolSnapshot(pi),
 	};
+}
+
+export async function prepareAudio(ctx: ExtensionContext, use: "user" | "tool", clips: AudioContent[], signal?: AbortSignal): Promise<AudioEnvelope> {
+	const model = ctx.model;
+	if (!model || !clips.length || !clips.every(clip => clip?.type === "audio")) throw new AudioError("Missing audio or model.");
+	const leaf = ctx.sessionManager.getLeafId();
+	const branch = ctx.sessionManager.getBranch();
+	const active = applyNativeCompactionContext(buildSessionContext(branch).messages, branch, model);
+	const context = consumeAudio({ messages: convertToLlm(projectAudio(active, ctx)) });
+	const snapshot = clips.map(({ type, mimeType, data }) => ({ type, mimeType, data }));
+	context.messages.push(use === "user" ? { role: "user", content: snapshot, timestamp: Date.now() }
+		: { role: "toolResult", toolName: "read_audio", toolCallId: "pending", isError: false, content: snapshot, timestamp: Date.now() });
+	const input = convertResponsesMessages(model, context, new Set([model.provider]));
+	await audioManifest({ input }, audioTarget(ctx), signal);
+	signal?.throwIfAborted();
+	if (ctx.sessionManager.getLeafId() !== leaf) throw new AudioError("Session changed while validating audio. Retry the attachment.");
+	return { kind: "omp.audio", v: 1, clips: snapshot };
+}
+
+export async function createAudioMessage(ctx: ExtensionContext, clips: AudioContent[], question?: string, signal?: AbortSignal) {
+	const details = await prepareAudio(ctx, "user", clips, signal);
+	const content = question ? [{ type: "text" as const, text: question }] : [];
+	content.push({ type: "text", text: `Audio attachments: ${clips.length}` });
+	return { customType: "omp.audio.v1", display: true, content, details };
 }
 
 export function registerNativeCompaction(
@@ -265,19 +297,17 @@ export function registerNativeCompaction(
 ): void {
 	const forcedPrompt = trackCompactionPrompt(pi);
 	pi.on("context", (event, ctx) => {
-		const settings = loadModelSettings(knownEndpointModel(ctx.model ?? {}, ctx.sessionManager.getSessionId()), ctx.cwd, undefined, ctx.sessionManager.getSessionId());
-		const branch = ctx.sessionManager.getBranch();
-		const checkpoint = latestNativeCompactionEntry(branch);
 		try {
-			if (!checkpoint) return undefined;
-			if (!settings.opaqueReplayAllowed || settings.requestBlockedReason || !ctx.model
-				|| !matchesModelIdentity(checkpoint.entry.details!, ctx.model as Model<Api>)) {
+			const branch = ctx.sessionManager.getBranch();
+			const checkpoint = latestNativeCompactionEntry(branch);
+			const { settings } = audioTarget(ctx);
+			if (checkpoint && (!settings.opaqueReplayAllowed || settings.requestBlockedReason || !ctx.model
+				|| !matchesModelIdentity(checkpoint.entry.details!, ctx.model))) {
 				throw new Error("Opaque checkpoint preserved. Restore its original model/profile and replay endpoint capability, or navigate before compaction.");
 			}
-			const messages = applyNativeCompactionContext(
-				event.messages as PiMessages, branch, ctx.model as Model<Api> | undefined, true,
-			);
-			return messages === event.messages ? undefined : { messages: messages as typeof event.messages };
+			const messages = checkpoint ? applyNativeCompactionContext(event.messages, branch, ctx.model, true) : event.messages;
+			const projected = projectAudio(messages, ctx);
+			return projected === event.messages ? undefined : { messages: projected };
 		} catch (error) {
 			// Context-handler exceptions alone are swallowed by Pi; explicitly abort
 			// rather than replay filtered data or silently lose opaque history.
@@ -287,11 +317,20 @@ export function registerNativeCompaction(
 		}
 	});
 
+	pi.on("model_select", (_event, ctx) => {
+		const branch = ctx.sessionManager?.getBranch?.();
+		if (!branch) return;
+		try { projectAudio(buildSessionContext(branch).messages, ctx); }
+		catch (error) { if (error instanceof AudioError) ctx.ui.notify(error.message, "warning"); }
+	});
+
 	pi.on("session_before_compact", async (event, ctx) => {
 		const model = ctx.model as Model<Api> | undefined;
 		const settings = loadModelSettings(knownEndpointModel(model ?? {}, ctx.sessionManager?.getSessionId?.()), ctx.cwd, undefined, ctx.sessionManager?.getSessionId?.());
 		const mode = settings.compactionMode;
 		const nativeCheckpoint = latestNativeCompactionEntry(event.branchEntries);
+		const audio = hasAudio(buildSessionContext(event.branchEntries).messages) || retainedAudio(nativeCheckpoint?.entry.details?.output);
+		if (audio && (mode === "pi" || hasProjectedToolLoadout(pi))) ctx.ui.notify("Pi summarizes text only. Reattach recordings for close listening after compaction.", "warning");
 		if (nativeCheckpoint && (!settings.opaqueReplayAllowed || settings.requestBlockedReason || !model
 			|| !matchesModelIdentity(nativeCheckpoint.entry.details!, model))) {
 			ctx.ui.notify("Opaque checkpoint preserved. Restore its original model/profile and replay endpoint capability, or navigate before compaction.", "warning");
@@ -341,6 +380,9 @@ export function registerNativeCompaction(
 				ctx.ui.notify("Native compaction cancelled: session or tool projection changed while compacting. Retry /compact.", "warning");
 				return { cancel: true };
 			}
+			if (audio) ctx.ui.notify(retainedAudio(output)
+				? "Checkpoint retained audio. Some clips may have been omitted."
+				: "Checkpoint kept only compressed state, not recordings.", "info");
 			const checkpointId = randomUUID();
 			return {
 				compaction: {
@@ -363,6 +405,10 @@ export function registerNativeCompaction(
 			};
 		} catch (error) {
 			if (event.signal.aborted || ctx.sessionManager.getLeafId() !== leafId) return { cancel: true };
+			if (error instanceof AudioError || audio) {
+				ctx.ui.notify(error instanceof AudioError ? error.message : "Audio compaction failed. History preserved.", "error");
+				return { cancel: true };
+			}
 			if (!event.signal.aborted) {
 				const message = error instanceof Error ? error.message : String(error);
 				ctx.ui.notify(`OpenAI native compaction failed; ${nativeCheckpoint ? "preserving the existing checkpoint" : "falling back to Pi compaction"}: ${message}`, "warning");

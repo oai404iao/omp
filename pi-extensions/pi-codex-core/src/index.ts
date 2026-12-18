@@ -5,16 +5,18 @@ import { loadModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-ca
 import { loadSettings } from "@oai404iao/pi-codex-runtime/internal/settings";
 import { ownsRegisteredTool, snapshotOwnedToolProtocols } from "@oai404iao/pi-codex-runtime/internal/tool-activation";
 import { registerResponsesProviderRuntime } from "./extension/provider-runtime.js";
-import { registerNativeCompaction } from "./native-compaction.js";
+import { prepareAudio, registerNativeCompaction } from "./native-compaction.js";
 import { rewriteNativeOpenAiTools } from "./provider-native-tools.js";
 import { requestBodyToolOptions } from "./providers/openai-codex/request-body.js";
 import { registerServiceTier, syncServiceTierStatus } from "./service-tier.js";
+
+export { createAudioMessage } from "./native-compaction.js";
 
 export default function codexCore(pi: ExtensionAPI): void {
 	const broker = ensureCodexServices(pi);
 	ensureCodexCommand(pi);
 	if (!broker.claim("package:core")) return;
-	const ownsNativeTool = (name: "web_search" | "image_generation") => ownsRegisteredTool(pi, broker, name);
+	const ownsNativeTool = (name: "web_search" | "image_generation" | "read_audio") => ownsRegisteredTool(pi, broker, name);
 	const getToolProtocols = (tools?: Parameters<typeof snapshotOwnedToolProtocols>[2]) => snapshotOwnedToolProtocols(pi, broker, tools);
 	let currentCwd = process.cwd();
 	pi.on("session_start", (_event, ctx) => { currentCwd = ctx.cwd; });
@@ -29,7 +31,7 @@ export default function codexCore(pi: ExtensionAPI): void {
 			streamEffects: () => broker.presentation.streamEffects(),
 		});
 		broker.engine = {
-			customTools: true, hostedWebSearch: true,
+			customTools: true, hostedWebSearch: true, prepareAudio,
 			supports(model) {
 				const settings = loadModelSettings(model, currentCwd);
 				return !broker.closed && settings.enabled && settings.providerShimActive === true

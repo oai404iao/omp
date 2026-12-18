@@ -76,6 +76,7 @@
       "description": "Service tier default for sessions without an override. null omits service_tier from requests. /service_tier changes the current session, and subagents follow the main agent.",
       "default": null
     },
+    "readAudio": { "type": "boolean", "default": true },
     "applyPatch": {
       "type": "boolean",
       "description": "Global apply-patch master switch. false disables package patch tools and patch-specific behavior without changing Responses mode or other capabilities.",

@@ -207,3 +207,15 @@ pnpm run test:codex-packages
 - [Wire 对齐与迁移](https://github.com/oai404iao/omp/blob/main/docs/codex-wire-alignment.md)、[包组合](https://github.com/oai404iao/omp/blob/main/docs/codex-packages.md)
 - [补丁协议](https://github.com/oai404iao/omp/blob/main/pi-extensions/pi-codex-tools/reference/apply-patch-protocols.md)、[补丁行为](https://github.com/oai404iao/omp/blob/main/pi-extensions/pi-codex-tools/reference/apply-patch-behavior.md)
 - [LICENSE](LICENSE)、[第三方声明](THIRD_PARTY_NOTICES.md)
+
+## 原生音频输入
+
+`createAudioMessage(ctx, clips, question?)` 供插件调用，返回可传给 `pi.sendMessage` 的消息，不自动发送。`clips` 是按顺序排列的 `{ type: "audio", mimeType, data }`，`data` 只放原始字节的标准 Base64。不提供音频命令，也不转写。
+
+在已启用 OMP Responses 的模型上，用户附件与工具结果共用模型的 `audio` 输入能力。Pi 1.5.2 的 `input` 只列出 `text` 和 `image`，因此 OMP 为 `openai/gpt-6.3-astra` 和 `openai-codex/gpt-6.3-astra` 补充了音频能力。其他支持音频的模型可在 OMP `models.json` 的对应条目中设置 `responses.audioInput: true`，子模型不继承此项。若模型已在 `input` 中声明 `audio`，无需补充。
+
+音频不按地址筛选。使用反代或自建网关时，录音会发往实际请求地址。模型声明不保证服务端接受录音。
+
+WAV 支持 PCM。MP3、M4A、WebM 和 Ogg 需要本机 `/usr/bin/prlimit` 和 `/usr/bin/ffmpeg`。M4A 还需要 `/usr/bin/python3` 提供 Linux `memfd_create` 和 FFmpeg 的 `fd` 协议，以便在内存中回读尾部索引。解码器只读标准输入，拒绝带视频或多条音轨的文件，按 16 位 PCM 帧计量，上传仍用原文件。每段最多 20 分钟，含前缀的 data URL 最多 50 MiB，完整活动请求的解码估算合计最多 64 MiB。服务端计量可能不同。
+
+会话在 `omp.audio.v1` 用户消息或 `read_audio` 工具结果的 `details` 保存完整录音。首次自定义消息不保证立即刷盘。JSONL、原生压缩检查点、`/debug`、导出和 JSON 事件都可能含录音。Pi 文本摘要不保留声音，原生压缩也可能舍弃放不下的片段。切换模型后若仍有录音，请切回支持音频的模型、从附件前分支或新开会话。

@@ -11,7 +11,7 @@ import { loadSettings, settingsDiagnostics } from "./settings.js";
 import { clearEndpointFailures, knownEndpointModel, watchEndpointFailures } from "./endpoint-state.js";
 import { installServiceTierLifecycle, syncDefaultServiceTier } from "./service-tier-state.js";
 
-export function ownsRegisteredTool(pi: ExtensionAPI, broker: CodexBroker, name: "apply_patch" | "web_search" | "image_generation"): boolean {
+export function ownsRegisteredTool(pi: ExtensionAPI, broker: CodexBroker, name: PackageToolName): boolean {
 	if (!broker.tools.get(name)?.registered) return false;
 	const expected = broker.ownedTools.get(name);
 	if (!expected || expected.replaced) return false;
@@ -96,6 +96,7 @@ export function ensureCodexServices(pi: ExtensionAPI): CodexBroker {
 		for (const name of PACKAGE_TOOL_NAMES) {
 			const owned = broker.tools.get(name);
 			if (!owned) continue; // Other extensions retain ownership of uninstalled names.
+			if (name === "read_audio" && !ownsRegisteredTool(pi, broker, name)) continue;
 			if (name === "apply_patch" && !ownsPatch) continue;
 			if (name === "web_search" && !ownsRegisteredTool(pi, broker, "web_search")) continue;
 			if (name === "image_generation" && !ownsRegisteredTool(pi, broker, "image_generation")) continue;
@@ -112,7 +113,8 @@ export function ensureCodexServices(pi: ExtensionAPI): CodexBroker {
 				&& !(engineAvailable && broker.engine?.hostedWebSearch);
 			const customWithoutCore = name === "apply_patch" && model.requestProfile.patchTransport === "custom"
 				&& !(engineAvailable && broker.engine?.customTools);
-			const endpointEnabled = name === "web_search" ? model.webSearchEnabled : name === "image_generation" ? model.imageGeneration : true;
+			const endpointEnabled = name === "read_audio" ? engineAvailable && !!broker.engine?.prepareAudio && ctx.isProjectTrusted?.()
+				: name === "web_search" ? model.webSearchEnabled : name === "image_generation" ? model.imageGeneration : true;
 			const desired = available && owned.registered && capabilities[name].enabled && !hostedWithoutCore && !customWithoutCore && endpointEnabled;
 			if (available && capabilities[name].enabled && (hostedWithoutCore || customWithoutCore) && !quiet) {
 				const diagnostic = `${name} requires an active Responses engine supporting ${hostedWithoutCore ? "hosted search" : "custom tools"} for the current model; no alternate implementation was selected.`;

@@ -263,6 +263,7 @@ function resolveEntryProfile(catalog: LoadedCatalog, id: string): ResolvedModelP
 	const diagnostics = [...catalog.diagnostics];
 	const entry = catalog.entries.get(key)!;
 	const effective = normalizeProfile(patch, diagnostics, entry.explicitParallelCalls);
+	if (!entry.patch.responses?.audioInput) delete effective.responses.audioInput;
 	return {
 		id,
 		sources: entry.sources,
