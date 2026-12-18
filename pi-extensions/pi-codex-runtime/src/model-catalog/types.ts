@@ -17,6 +17,7 @@ export interface ModelIdentityLike {
 }
 
 export interface ResponsesProfilePatch {
+	audioInput?: boolean;
 	providerShim?: boolean;
 	mode?: ResponsesMode;
 	reasoningSummary?: ReasoningSummary;
@@ -65,6 +66,7 @@ export interface ModelCatalogFile {
 }
 
 export interface EffectiveResponsesProfile {
+	audioInput?: boolean;
 	providerShim: boolean;
 	mode: ResponsesMode;
 	reasoningSummary: ReasoningSummary;

@@ -149,6 +149,7 @@ function hasNonEmptyResponseMessageContent(item: Record<string, unknown>): boole
 		return (
 			(typeof content.text === "string" && content.text.trim().length > 0)
 			|| (typeof content.refusal === "string" && content.refusal.trim().length > 0)
+			|| (item.role === "user" && content.type === "input_audio")
 			|| typeof content.image_url === "string"
 		);
 	});

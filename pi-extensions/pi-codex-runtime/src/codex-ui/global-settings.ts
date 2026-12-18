@@ -30,6 +30,8 @@ const options = {
 		description: "Character set for tool output indicators and diff markers" },
 	deferApplyPatchRendering: { label: "Defer patch rendering", values: ["false", "true"],
 		description: "Wait until apply_patch finishes before rendering full diff output" },
+	readAudio: { label: "Read workspace audio", values: toggle,
+		description: "Allow read_audio in trusted projects on models with audio input" },
 } satisfies Record<Exclude<keyof CodexGlobalSettings, "endpoint_config">, { label: string; values: string[] | undefined; description: string }>;
 
 function decode(key: string, value: string) {

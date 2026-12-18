@@ -17,6 +17,7 @@ export interface ResponsesEngineCapability {
 	supports(model: ModelLike): boolean;
 	readonly customTools: true;
 	readonly hostedWebSearch: true;
+	prepareAudio?(ctx: ExtensionContext, use: "user" | "tool", clips: import("./providers/responses/types.js").AudioContent[], signal?: AbortSignal): Promise<import("./providers/responses/types.js").AudioEnvelope>;
 }
 
 export interface InstalledTool {
@@ -41,7 +42,7 @@ export interface CodexBroker {
 	readonly tools: Map<PackageToolName, InstalledTool>;
 	coreEnabled: boolean;
 	engine?: ResponsesEngineCapability;
-	readonly ownedTools: Map<"apply_patch" | "web_search" | "image_generation", OwnedTool>;
+	readonly ownedTools: Map<PackageToolName, OwnedTool>;
 	registerSync(fn: Sync): void;
 	sync: Sync;
 	onConfigChange(name: string, listener: ConfigListener): () => void;
@@ -63,7 +64,7 @@ function acceptsRuntime(version: string): boolean {
 function createBroker(pi: ExtensionAPI): CodexBroker & { close(): void } {
 	const claims = new Set<string>();
 	const tools = new Map<PackageToolName, InstalledTool>();
-	const ownedTools = new Map<"apply_patch" | "web_search" | "image_generation", OwnedTool>();
+	const ownedTools = new Map<PackageToolName, OwnedTool>();
 	const presentations = new Map<string, ProviderPresentation>();
 	const rendered = new Set<string>();
 	const listeners = new Map<string, ConfigListener>();

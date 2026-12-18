@@ -1,4 +1,4 @@
-import { type Api, type Context, type Model } from "@earendil-works/pi-ai";
+import { type Api, type Model } from "@earendil-works/pi-ai";
 import { isImageGenerationCallBlock } from "./items.js";
 import { isWebSearchActivityTextSignature } from "./signatures.js";
 import { type InternalAssistantContent, type Message } from "./types.js";
@@ -11,7 +11,7 @@ function replaceImagesWithPlaceholder(
 	content: Extract<Message, { role: "user" }> extends { content: infer T } ? Exclude<T, string> : never,
 	placeholder: string,
 ) {
-	const result: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }> = [];
+	const result: typeof content = [];
 	let previousWasPlaceholder = false;
 	for (const block of content) {
 		if (block.type === "image") {
@@ -22,12 +22,12 @@ function replaceImagesWithPlaceholder(
 			continue;
 		}
 		result.push(block);
-		previousWasPlaceholder = block.text === placeholder;
+		previousWasPlaceholder = block.type === "text" && block.text === placeholder;
 	}
 	return result;
 }
 
-function downgradeUnsupportedImages(messages: Context["messages"], model: Model<Api>): Context["messages"] {
+function downgradeUnsupportedImages(messages: Message[], model: Model<Api>): Message[] {
 	if (model.input.includes("image")) return messages;
 	return messages.map((msg) => {
 		if (msg.role === "user" && Array.isArray(msg.content)) {
@@ -41,10 +41,10 @@ function downgradeUnsupportedImages(messages: Context["messages"], model: Model<
 }
 
 export function transformMessages(
-	messages: Context["messages"],
+	messages: Message[],
 	model: Model<Api>,
 	normalizeToolCallId?: (id: string, targetModel: Model<Api>, source: Extract<Message, { role: "assistant" }>) => string,
-): Context["messages"] {
+): Message[] {
 	const toolCallIdMap = new Map<string, string>();
 	const imageAwareMessages = downgradeUnsupportedImages(messages, model);
 	const transformed = imageAwareMessages.map((msg) => {
@@ -91,7 +91,7 @@ export function transformMessages(
 		return msg;
 	});
 
-	const result: Context["messages"] = [];
+	const result: Message[] = [];
 	let pendingToolCalls: Array<Extract<Extract<Message, { role: "assistant" }>["content"][number], { type: "toolCall" }>> = [];
 	let existingToolResultIds = new Set<string>();
 

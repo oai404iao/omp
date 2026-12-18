@@ -95,10 +95,14 @@ const historicalProfiles = [
 	["openai-codex/gpt-5.3-codex", "1dcd3a7974c50447", "d1a459d86fc49595", "bb47ddcde46a5735", "89437275862983ba"],
 ] as const;
 
-test("every bundled Responses checkpoint profile accepts the reviewed historical releases", () =>
+test("bundled Responses checkpoint profiles accept only their reviewed history", () =>
 	withCodexSettings({}, async () => {
 		const profiles = listResolvedModelProfiles().filter(profile => profile.effective.compaction === "responses");
-		assert.deepEqual(profiles.map(profile => profile.id).sort(), historicalProfiles.map(([id]) => id).sort());
+		const astra = profiles.find(profile => profile.id === "openai-codex/gpt-6.3-astra")!;
+		const parent = profiles.find(profile => profile.id === "openai-codex/gpt-6-astra")!;
+		assert(matchesCheckpointProfile(astra, astra.profileHash));
+		assert(!matchesCheckpointProfile(astra, parent.profileHash));
+		assert.deepEqual(profiles.map(profile => profile.id).sort(), [...historicalProfiles.map(([id]) => id), astra.id].sort());
 		for (const [id, oldest, previous, cleanup, endpoint] of historicalProfiles) {
 			const profile = profiles.find(profile => profile.id === id)!;
 			assert(matchesCheckpointProfile(profile, oldest), `${id}: oldest checkpoint`);

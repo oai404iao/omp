@@ -2,6 +2,11 @@
   "version": 1,
   "models": [
     {
+      "id": "openai/gpt-6.3-astra",
+      "extends": "openai/gpt-6-astra",
+      "responses": { "audioInput": true }
+    },
+    {
       "id": "openai/gpt-6.2-astra",
       "extends": "openai/gpt-6-astra"
     },
@@ -207,6 +212,11 @@
     {
       "id": "openai-codex/gpt-6-luna",
       "extends": "openai-codex/gpt-6-sol"
+    },
+    {
+      "id": "openai-codex/gpt-6.3-astra",
+      "extends": "openai-codex/gpt-6-astra",
+      "responses": { "audioInput": true }
     },
     {
       "id": "openai-codex/gpt-6-astra",

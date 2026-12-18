@@ -59,7 +59,7 @@ export interface WebSocketRequestMetadata {
 	identity?: CodexRequestIdentity;
 }
 
-export type NativeToolOwnership = (name: "web_search" | "image_generation") => boolean;
+export type NativeToolOwnership = (name: "web_search" | "image_generation" | "read_audio") => boolean;
 
 export interface OpenAIResponsesProviderController {
 	ownsNativeTool?: NativeToolOwnership;
@@ -71,13 +71,13 @@ export interface OpenAIResponsesProviderController {
 	): CodexRequestIdentity | undefined;
 }
 
-export interface ResponsesBody {
+export interface ResponsesBody<Input = unknown> {
 	model: string;
 	store: boolean;
 	stream: boolean;
 	instructions?: string;
 	previous_response_id?: string;
-	input: unknown[];
+	input: Input[];
 	text?: { verbosity: string };
 	include: string[];
 	prompt_cache_key?: string;

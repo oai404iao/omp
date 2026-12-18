@@ -1,20 +1,31 @@
-import { type Api, type Context, type Model } from "@earendil-works/pi-ai";
+import { type Api, type Model } from "@earendil-works/pi-ai";
 import { type ResponseInput } from "openai/resources/responses/responses.js";
 import { transformMessages } from "./history.js";
 import { isImageGenerationCallBlock, sanitizeImageGenerationCallItem } from "./items.js";
 import { decodeWebSearchActivityTextSignature, isWebSearchActivityTextSignature, parseTextSignature } from "./signatures.js";
 import { sanitizeSurrogates, shortHash } from "./text.js";
 import { wireToolIdentity } from "./tool-identity.js";
-import { type ConvertResponsesMessagesOptions, type InternalAssistantContent, type Message } from "./types.js";
+import type { AudioContext, ConvertResponsesMessagesOptions, InputPart, InternalAssistantContent, Message, ResponsesInput } from "./types.js";
 import { grammarToolInput } from "./sampling.js";
+
+function encodeInputPart(item: InputPart) {
+	switch (item.type) {
+		case "text": return { type: "input_text", text: sanitizeSurrogates(item.text) } as const;
+		case "image": return { type: "input_image", detail: "auto", image_url: `data:${item.mimeType};base64,${item.data}` } as const;
+		case "audio":
+			if (typeof item.data !== "string" || typeof item.mimeType !== "string") throw new Error("Invalid audio block");
+			return { type: "input_audio", audio_url: `data:${item.mimeType};base64,${item.data}` } as const;
+		default: throw new Error("Unknown Responses input block");
+	}
+}
 
 export function convertResponsesMessages<TApi extends Api>(
 	model: Model<TApi>,
-	context: Context,
+	context: AudioContext,
 	allowedToolCallProviders: ReadonlySet<string>,
 	options?: ConvertResponsesMessagesOptions,
-): ResponseInput {
-	const messages: ResponseInput = [];
+): ResponsesInput {
+	const messages: ResponsesInput = [];
 	const customCalls = new Map<string, boolean>();
 	const normalizeIdPart = (part: string) => {
 		const sanitized = part.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -55,11 +66,7 @@ export function convertResponsesMessages<TApi extends Api>(
 			if (typeof msg.content === "string") {
 				messages.push({ role: "user", content: [{ type: "input_text", text: sanitizeSurrogates(msg.content) }] });
 			} else {
-				const content = msg.content.map((item) =>
-					item.type === "text"
-						? { type: "input_text" as const, text: sanitizeSurrogates(item.text) }
-						: { type: "input_image" as const, detail: "auto" as const, image_url: `data:${item.mimeType};base64,${item.data}` },
-				);
+				const content = msg.content.map(encodeInputPart);
 				if (content.length > 0) messages.push({ role: "user", content });
 			}
 		} else if (msg.role === "assistant") {
@@ -154,7 +161,8 @@ export function convertResponsesMessages<TApi extends Api>(
 				}
 			}
 			const usesContentItems = supportsToolResultImages || (originalCallUsesContentItems && !msg.isError);
-			const output = usesContentItems
+			if (msg.content.some(c => !["text", "image", "audio"].includes(c.type))) throw new Error("Unknown tool result block");
+			const output = msg.content.some(c => c.type === "audio") ? msg.content.map(encodeInputPart) : usesContentItems
 				? [
 						...(hasText ? [{ type: "input_text" as const, text: sanitizeSurrogates(textResult) }] : []),
 						...(supportsToolResultImages
@@ -175,7 +183,7 @@ export function convertResponsesMessages<TApi extends Api>(
 				type: (customCalls.get(callId) ?? (options?.grammarToolInputProperties?.has(msg.toolName) || itemId?.startsWith("ctc_"))) ? "custom_tool_call_output" : "function_call_output",
 				call_id: callId,
 				output,
-			} as ResponseInput[number]);
+			});
 		}
 		msgIndex++;
 	}

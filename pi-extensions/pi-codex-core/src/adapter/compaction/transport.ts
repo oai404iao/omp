@@ -1,3 +1,4 @@
+import { terminalAudioError } from "@oai404iao/pi-codex-runtime/internal/providers/responses/audio";
 import { type Api, type Model, type SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { resolveCodexRequestProfile } from "@oai404iao/pi-codex-runtime/internal/codex-request-profile";
 import { type CodexRequestIdentity } from "@oai404iao/pi-codex-runtime/internal/codex-wire-identity";
@@ -24,6 +25,7 @@ export async function requestCodexCompactionTriggerWithTransport(
 	body: ResponsesBody,
 	options: {
 		sessionId?: string;
+		audio?: boolean;
 		turnId?: string;
 		requestIdentity?: CodexRequestIdentity;
 		signal?: AbortSignal;
@@ -55,6 +57,7 @@ export async function requestCodexCompactionTriggerWithTransport(
 			return await requestCodexCompactionTrigger(
 				sseUrl, headers.sse, withSseRequestMetadata(body, requestMetadata), options.signal,
 				{
+					audio: options.audio,
 					sessionKey: options.settings.codexRequestExtensions ? options.sessionId : undefined,
 					provider: model.provider,
 					maxRetryDelayMs: options.maxRetryDelayMs,
@@ -106,6 +109,7 @@ export async function requestCodexCompactionTriggerWithTransport(
 		} catch (error) {
 			if (options.signal?.aborted) throw new Error("Request was aborted");
 			reportEndpointFailure(model, options.sessionId, [`responsesMode.${responsesMode}`, "transport.websocket"], error);
+			if (options.audio && terminalAudioError(error)) throw error;
 			const fallbackPhase = webSocketSseFallbackPhase(error);
 			if (transport === "auto" && fallbackPhase && allowsTransport(options.settings, model, options.sessionId, "sse")) {
 				if (fallbackPhase === "websocket_upgrade_rejected" && fallbackKey) websocketHttpFallbackSessions.add(fallbackKey);
