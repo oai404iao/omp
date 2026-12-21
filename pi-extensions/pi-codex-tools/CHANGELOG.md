@@ -1,5 +1,13 @@
 # @oai404iao/pi-codex-tools
 
+## 0.4.2
+
+### Patch Changes
+
+- 0ab7632: Use Pi's built-in read path resolution for read_audio, including attachments outside the workspace. Remove audio-only platform and project trust checks and report file access errors separately from decoding errors.
+- Updated dependencies [0ab7632]
+  - @oai404iao/pi-codex-runtime@4.0.2
+
 ## 0.4.1
 
 ### Patch Changes
