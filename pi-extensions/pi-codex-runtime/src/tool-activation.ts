@@ -113,7 +113,7 @@ export function ensureCodexServices(pi: ExtensionAPI): CodexBroker {
 				&& !(engineAvailable && broker.engine?.hostedWebSearch);
 			const customWithoutCore = name === "apply_patch" && model.requestProfile.patchTransport === "custom"
 				&& !(engineAvailable && broker.engine?.customTools);
-			const endpointEnabled = name === "read_audio" ? engineAvailable && !!broker.engine?.prepareAudio && ctx.isProjectTrusted?.()
+			const endpointEnabled = name === "read_audio" ? engineAvailable && !!broker.engine?.prepareAudio
 				: name === "web_search" ? model.webSearchEnabled : name === "image_generation" ? model.imageGeneration : true;
 			const desired = available && owned.registered && capabilities[name].enabled && !hostedWithoutCore && !customWithoutCore && endpointEnabled;
 			if (available && capabilities[name].enabled && (hostedWithoutCore || customWithoutCore) && !quiet) {

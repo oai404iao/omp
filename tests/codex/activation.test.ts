@@ -40,7 +40,8 @@ function fakePi() {
 }
 
 async function emit(pi: ReturnType<typeof fakePi>, event: string, ctx: any, eventPayload: Record<string, unknown> = {}): Promise<void> {
-	for (const handler of pi.handlers[event] ?? []) await handler(eventPayload, ctx);
+	const context = { sessionManager: { getSessionId: () => "activation-test" }, ...ctx };
+	for (const handler of pi.handlers[event] ?? []) await handler(eventPayload, context);
 }
 
 function writeConfig(agentDir: string, config: Record<string, unknown>): void {
