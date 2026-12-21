@@ -1,8 +1,8 @@
 import { constants } from "node:fs";
-import { open, realpath, stat } from "node:fs/promises";
-import { extname, isAbsolute, relative, resolve } from "node:path";
+import { access, open, stat } from "node:fs/promises";
+import { extname } from "node:path";
 import { Type } from "typebox";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { createReadTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { addPackageTool, ensureCodexServices } from "@oai404iao/pi-codex-runtime";
 import { supportsAudioInput } from "@oai404iao/pi-codex-runtime/internal/capabilities";
 import { knownEndpointModel } from "@oai404iao/pi-codex-runtime/internal/endpoint-state";
@@ -12,24 +12,31 @@ import { ownsRegisteredTool } from "@oai404iao/pi-codex-runtime/internal/tool-ac
 
 export async function readAudioFile(cwd: string, path: string, signal?: AbortSignal) {
 	signal?.throwIfAborted();
-	const extension = extname(path).slice(1).toLowerCase();
+	if (!path) throw new AudioError("Empty path: provide a local audio file.");
+	let file: string | undefined;
+	const read = createReadTool(cwd, { operations: {
+		access: absolute => access(absolute, constants.R_OK),
+		async readFile(absolute) {
+			file = absolute;
+			// Pi only needs to resolve and check the path. Keep audio out of its text renderer.
+			return Buffer.alloc(0);
+		},
+	} });
+	await read.execute("read_audio", { path }, signal);
+	if (!file) throw new AudioError("Could not resolve audio file path.");
+	const prior = await stat(file);
+	if (prior.isDirectory()) throw new AudioError("Expected an audio file, got a directory.");
+	if (!prior.isFile()) throw new AudioError("Expected a regular audio file.");
+	const extension = extname(file).slice(1).toLowerCase();
 	if (!Object.hasOwn(audioFormats, extension)) throw new AudioError("Unsupported audio file format.");
 	const mimeType = audioFormats[extension as keyof typeof audioFormats];
-	const denied = new AudioError("Expected a readable regular audio file inside the trusted workspace.");
-	if (process.platform !== "linux" || /^(?:\/\/|[a-z]+:)|\\/i.test(path)) throw denied;
-	const root = await realpath(cwd);
-	if (root === "/") throw denied;
-	const file = await realpath(resolve(root, path));
-	const rel = relative(root, file);
-	if (rel.startsWith("../") || isAbsolute(rel) || rel === "..") throw denied;
-	const prior = await stat(file);
-	if (!prior.isFile() || !prior.size) throw denied;
-	checkAudioSize(prior.size, mimeType);
-	const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+	signal?.throwIfAborted();
+	const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
 	try {
 		const opened = await handle.stat();
-		if (!opened.isFile() || opened.dev !== prior.dev || opened.ino !== prior.ino || opened.size !== prior.size
-			|| await realpath(`/proc/self/fd/${handle.fd}`) !== file) throw denied;
+		if (!opened.isFile()) throw new AudioError("Expected a regular audio file.");
+		if (!opened.size) throw new AudioError("Empty audio file.");
+		checkAudioSize(opened.size, mimeType);
 		const bytes = Buffer.alloc(opened.size + 1);
 		let offset = 0;
 		while (offset < bytes.length) {
@@ -38,7 +45,7 @@ export async function readAudioFile(cwd: string, path: string, signal?: AbortSig
 			if (!bytesRead) break;
 			offset += bytesRead;
 		}
-		if (offset !== opened.size) throw denied;
+		if (offset !== opened.size) throw new AudioError("Audio file size changed during read.");
 		return { type: "audio" as const, mimeType, data: bytes.toString("base64", 0, offset) };
 	} finally { await handle.close(); }
 }
@@ -53,12 +60,12 @@ export function registerReadAudio(pi: ExtensionAPI) {
 	const broker = ensureCodexServices(pi);
 	if (!broker.claim("package:read-audio")) return;
 	const activate = (ctx: ExtensionContext) => {
-		if (process.platform !== "linux" || !ctx.model || !ctx.isProjectTrusted?.() || !broker.engine?.prepareAudio
+		if (!ctx.model || !broker.engine?.prepareAudio
 			|| broker.tools.has("read_audio") || pi.getAllTools().some(tool => tool.name === "read_audio")) return;
 		const target = audioTarget(ctx);
 		if (!target.settings.readAudio || !supportsAudioInput(target)) return;
 		const parameters = Type.Object({ path: Type.String() }, { additionalProperties: false });
-		const description = "Read a local workspace audio recording for native model listening (wav, mp3, m4a, webm, ogg).";
+		const description = "Read a local audio file using the same paths as read (PCM WAV; MP3, M4A, WebM and Ogg require local decoding tools).";
 		const selection = pi.getActiveTools();
 		broker.ownedTools.set("read_audio", { parameters, description });
 		addPackageTool(broker, "read_audio", () => pi.registerTool({
@@ -66,7 +73,7 @@ export function registerReadAudio(pi: ExtensionAPI) {
 			async execute(_id, { path }, signal, _update, ctx) {
 				try {
 					const { model, settings } = audioTarget(ctx);
-					if (!ctx.isProjectTrusted() || !settings.readAudio || !broker.engine?.prepareAudio || !broker.engine.supports(model)
+					if (!settings.readAudio || !broker.engine?.prepareAudio || !broker.engine.supports(model)
 						|| !ownsRegisteredTool(pi, broker, "read_audio") || !supportsAudioInput({ model, settings })) throw new AudioError("read_audio is not authorized.");
 					const clip = await readAudioFile(ctx.cwd, path, signal);
 					signal?.throwIfAborted();
@@ -74,7 +81,9 @@ export function registerReadAudio(pi: ExtensionAPI) {
 					return { content: [{ type: "text", text: `Audio attachment (${clip.mimeType})` }], details };
 				} catch (error) {
 					signal?.throwIfAborted();
-					return { content: [{ type: "text", text: error instanceof AudioError ? error.message : "Cannot read workspace audio." }], details: {}, isError: true };
+					const text = error instanceof AudioError || (error instanceof Error && "syscall" in error)
+						? error.message : "Cannot prepare audio attachment.";
+					return { content: [{ type: "text", text }], details: {}, isError: true };
 				}
 			},
 		}));

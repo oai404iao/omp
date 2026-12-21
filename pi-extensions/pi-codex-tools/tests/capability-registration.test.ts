@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import type { ExtensionAPI, ToolDefinition, ToolLoadout } from "@earendil-works/pi-coding-agent";
+import { parseAudio } from "@oai404iao/pi-codex-runtime/internal/providers/responses/audio";
 import { getCodexBroker } from "@oai404iao/pi-codex-runtime/internal/broker";
 import codexTools from "../src/index.js";
 import { registerReadAudio } from "../src/read-audio.js";
@@ -28,23 +29,37 @@ function fixture() {
 	return { pi, tools, hooks };
 }
 
-test("read_audio ignores unresolved catalog URLs and follows model switches without requesting credentials", { skip: process.platform !== "linux" }, () =>
+test("read_audio ignores unresolved catalog URLs and follows model switches without requesting credentials", () =>
 	withCodexSettings({ endpoint_config: [{ provider: responsesModel.provider, baseUrl: responsesModel.baseUrl, transport: [] }] }, async cwd => {
 		const { pi, tools, hooks } = fixture();
 		registerReadAudio(pi);
 		getCodexBroker(pi).engine = {
 			customTools: true, hostedWebSearch: true, supports: () => true,
-			async prepareAudio() { throw new Error("unexpected audio execution"); },
+			async prepareAudio(_ctx, _use, clips) {
+				await parseAudio(clips[0]);
+				return { kind: "omp.audio", v: 1, clips };
+			},
 		};
 		const astra = { ...responsesModel, id: "gpt-6.3-astra" };
-		const ctx = { ...eventContext(astra), cwd, model: astra, isProjectTrusted: () => true,
+		const workspace = join(cwd, "workspace");
+		mkdirSync(workspace);
+		const ctx = { ...eventContext(astra), cwd: workspace, model: astra, isProjectTrusted: () => false,
 			modelRegistry: { getApiKeyAndHeaders: () => assert.fail("unexpected credential lookup") } };
 		const emit = async (name: string) => {
 			for (const hook of hooks.listeners(name)) await hook({}, ctx);
 		};
 		await emit("session_start");
 		assert.deepEqual(pi.getActiveTools(), ["read_audio"]);
-		assert.equal(tools.get("read_audio").exposure, "model-only");
+		const tool = tools.get("read_audio");
+		assert.equal(tool.exposure, "model-only");
+		const attachments = join(cwd, "Herdr", "attachments");
+		mkdirSync(attachments, { recursive: true });
+		const path = join(attachments, "voice.wav");
+		const execute = () => tool.execute("audio", { path }, undefined, undefined, ctx);
+		assert.match((await execute()).content[0].text, /ENOENT/);
+		const wav = Buffer.from("524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000", "hex");
+		writeFileSync(path, wav);
+		assert.equal((await execute()).details.clips[0].data, wav.toString("base64"));
 		ctx.model = responsesModel;
 		await emit("model_select");
 		assert.deepEqual(pi.getActiveTools(), []);
