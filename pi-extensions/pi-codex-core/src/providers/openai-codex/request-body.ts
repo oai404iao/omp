@@ -14,10 +14,8 @@ import { type ResponsesBody, type NativeToolOwnership } from "@oai404iao/pi-code
 import { loadModelSettings, type ResolvedCodexModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
 import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { isServiceTier } from "@oai404iao/pi-codex-runtime/internal/service-tier";
-import { consumeAudio } from "../../audio.js";
 import { supportsAudioInput } from "@oai404iao/pi-codex-runtime/internal/capabilities";
-import type { ResponsesInput } from "@oai404iao/pi-codex-runtime/internal/providers/responses/types";
-import { requestPrefix, type PrefixItem } from "./request-prefix.js";
+import { requestPrefix } from "./request-prefix.js";
 
 // Sampling overrides must not change the reviewed request envelope or enable
 // provider capabilities independently of the model profile and authentication.
@@ -82,8 +80,9 @@ export function buildRequestBody<TApi extends Api>(
 	);
 	const settings = options?.modelSettings ?? loadModelSettings(model, undefined, undefined, options?.sessionId);
 	const capabilities = settings.modelProfile?.effective.responses;
+	const audioInput = supportsAudioInput({ model, settings });
 	const activeTools = context.tools?.filter(tool => tool.name !== "read_audio" || !options?.ownsNativeTool?.("read_audio")
-		|| (settings.readAudio && supportsAudioInput({ model, settings })));
+		|| (settings.readAudio && audioInput));
 	const tools = activeTools?.length
 		? convertResponsesTools(activeTools, { strict: null, supportsOpenAIGrammarTools: supportsGrammar(model) }).map((tool) =>
 			profile.patchTransport === "custom" && tool.type === "function" && options?.toolProtocols?.has(tool.name)
@@ -130,7 +129,7 @@ export function buildRequestBody<TApi extends Api>(
 		return [...namespaces.values()].filter((namespace) => namespace.tools.length > 0);
 	};
 
-	const body: ResponsesBody<PrefixItem | ResponsesInput[number]> = {
+	const body: ResponsesBody = {
 		model: model.id,
 		store: false,
 		stream: true,
@@ -214,8 +213,8 @@ export function buildRequestBody<TApi extends Api>(
 	const selectedEffort = body.reasoning?.effort;
 	// Prewarm has no durable reply boundary; retain its developer/tool-only prefix.
 	const appendEffort = supportsEffortUpdates(model) && selectedEffort !== undefined && !chatGPTSignIn && context.messages.length > 0;
-	const messages = convertResponsesMessages(model, consumeAudio(context), new Set([...CODEX_TOOL_CALL_PROVIDERS, model.provider]), {
-		includeSystemPrompt: false, grammarToolInputProperties: requestGrammarProperties({ tools }, context.tools, options?.toolProtocols),
+	const messages = convertResponsesMessages(model, context, new Set([...CODEX_TOOL_CALL_PROVIDERS, model.provider]), {
+		audioInput, includeSystemPrompt: false, grammarToolInputProperties: requestGrammarProperties({ tools }, context.tools, options?.toolProtocols),
 		configurationUpdateEffort: appendEffort ? selectedEffort : undefined,
 	});
 	if (lite) stripResponsesLiteImageDetails(messages);

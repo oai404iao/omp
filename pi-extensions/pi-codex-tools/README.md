@@ -242,4 +242,4 @@ pnpm run test:codex-packages
 
 ## read_audio
 
-默认开启，可在 `config.json` 中设置 `readAudio: false` 关闭。启用需要配套 core 和支持音频输入的 Responses 模型。关闭工具不影响用户附件或已有录音回放。只允许模型直接调用 `read_audio({path})`，不替代 `read`，不经 codemode。本地路径按 Pi 内置 `read` 解析，支持工作区外的绝对路径、相对路径、软链接、`~` 和 `@`。支持指向本地文件的 `file://` URL。只读取非空普通音频文件，不下载远程资源。读取文件不要求 Linux 或 `/proc`。PCM WAV 可直接校验，压缩格式仍需本机解码工具。路径可能留在工具调用记录中，成功后会话保存完整录音。格式、限制和配置见 [core 原生音频输入](../pi-codex-core/README.md#原生音频输入)。
+默认开启，可在 `config.json` 中设置 `readAudio: false` 关闭。启用需要配套 core 和支持音频输入的 Responses 模型。关闭工具不影响用户附件或已有录音回放。只允许模型直接调用 `read_audio({path})`，不替代 `read`，不经 codemode。本地路径按 Pi 内置 `read` 解析，支持工作区外的绝对路径、相对路径、软链接、`~` 和 `@`。支持指向本地文件的 `file://` URL。只读取非空普通音频文件，不下载远程资源。按扩展名识别格式，直接编码原始字节，无需本机解码工具。路径可能留在工具调用记录中，成功后会话保存完整录音。格式、限制和配置见 [core 原生音频输入](../pi-codex-core/README.md#原生音频输入)。

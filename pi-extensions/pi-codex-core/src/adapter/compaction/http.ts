@@ -1,4 +1,3 @@
-import { terminalAudioError } from "@oai404iao/pi-codex-runtime/internal/providers/responses/audio";
 import { CODEX_REMOTE_COMPACTION_STREAM_RETRIES, MAX_RETRIES } from "../../providers/openai-codex/constants.js";
 import { NonRetryableProviderError, ProviderProtocolError, ProviderResponseError, isRetryableError, isTerminalQuotaError, parseErrorResponse, withHttpStatusPrefix } from "../../providers/openai-codex/errors.js";
 import { proxyDispatcherForUrl } from "../../providers/openai-codex/proxy.js";
@@ -14,7 +13,7 @@ export async function requestCodexCompactionTrigger(
 	headers: Headers,
 	body: ResponsesBody,
 	signal: AbortSignal | undefined,
-	options: { audio?: boolean; sessionKey?: string; provider?: string; maxRetryDelayMs?: number } = {},
+	options: { sessionKey?: string; provider?: string; maxRetryDelayMs?: number } = {},
 ): Promise<unknown> {
 	const bodyJson = prepareSseBody(url, JSON.stringify(body), headers, options.provider);
 	const dispatcher = await proxyDispatcherForUrl(url);
@@ -24,7 +23,6 @@ export async function requestCodexCompactionTrigger(
 		try {
 			const response = await fetchWithResponseHeaderTimeout(url, {
 				method: "POST",
-				...(options.audio ? { redirect: "error" } : {}),
 				headers,
 				body: bodyJson,
 				...(dispatcher ? { dispatcher } : {}),
@@ -32,7 +30,7 @@ export async function requestCodexCompactionTrigger(
 			if (response.ok) return await collectCodexCompactionOutput(response, options.sessionKey, signal);
 
 			const errorText = await response.text();
-			if (!(options.audio && ([400, 404, 413, 415, 422].includes(response.status) || terminalAudioError({ responseBody: errorText }))) && attempt < maxRetries && isRetryableError(response.status, errorText)
+			if (attempt < maxRetries && isRetryableError(response.status, errorText)
 				&& !unsupportedEndpointCapabilities(["compaction.responses"], { status: response.status, responseBody: errorText }).length) {
 				await sleep(sseRetryDelayMs(attempt, options, Object.fromEntries(response.headers)), signal);
 				continue;
@@ -46,7 +44,7 @@ export async function requestCodexCompactionTrigger(
 		} catch (error) {
 			if (error instanceof NonRetryableProviderError || error instanceof ProviderProtocolError) throw error;
 			if (error instanceof ProviderResponseError && isTerminalQuotaError(`${error.code ?? ""} ${error.errorType ?? ""} ${error.message}`)) throw error;
-			if (error instanceof ProviderResponseError && terminalAudioError(error)) throw error;
+			if (error instanceof ProviderResponseError && /^unsupported_/.test(error.code ?? "")) throw error;
 			if (signal?.aborted) throw new Error("Request was aborted");
 			lastError = error instanceof Error ? error : new Error(String(error));
 			if (attempt < maxRetries) {

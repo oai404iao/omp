@@ -4,7 +4,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import type { ExtensionAPI, ToolDefinition, ToolLoadout } from "@earendil-works/pi-coding-agent";
-import { parseAudio } from "@oai404iao/pi-codex-runtime/internal/providers/responses/audio";
 import { getCodexBroker } from "@oai404iao/pi-codex-runtime/internal/broker";
 import codexTools from "../src/index.js";
 import { registerReadAudio } from "../src/read-audio.js";
@@ -36,7 +35,6 @@ test("read_audio ignores unresolved catalog URLs and follows model switches with
 		getCodexBroker(pi).engine = {
 			customTools: true, hostedWebSearch: true, supports: () => true,
 			async prepareAudio(_ctx, _use, clips) {
-				await parseAudio(clips[0]);
 				return { kind: "omp.audio", v: 1, clips };
 			},
 		};
@@ -56,7 +54,7 @@ test("read_audio ignores unresolved catalog URLs and follows model switches with
 		mkdirSync(attachments, { recursive: true });
 		const path = join(attachments, "voice.wav");
 		const execute = () => tool.execute("audio", { path }, undefined, undefined, ctx);
-		assert.match((await execute()).content[0].text, /ENOENT/);
+		await assert.rejects(execute(), /ENOENT/);
 		const wav = Buffer.from("524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000", "hex");
 		writeFileSync(path, wav);
 		assert.equal((await execute()).details.clips[0].data, wav.toString("base64"));

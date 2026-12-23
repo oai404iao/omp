@@ -5,8 +5,6 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { installCodexIdentityLifecycle } from "@oai404iao/pi-codex-runtime/internal/codex-identity-extension";
 import { currentCodexTurn, resolveCodexRequestIdentity } from "@oai404iao/pi-codex-runtime/internal/codex-wire-identity";
 import { loadModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-catalog/runtime";
-import { checkAudioRequest } from "@oai404iao/pi-codex-runtime/internal/providers/responses/audio";
-import { hasAudio } from "../audio.js";
 import { createCodexStream } from "../providers/openai-codex/stream.js";
 import { projectCodexTranscript } from "../providers/openai-codex/transcript.js";
 import type { OpenAIResponsesProviderController } from "@oai404iao/pi-codex-runtime/internal/providers/openai-codex/types";
@@ -28,24 +26,16 @@ export function registerResponsesProviderRuntime(
 	const streamSimple = <TApi extends Api>(model: Model<TApi>, context: TranscriptContext, streamOptions?: SimpleStreamOptions) => {
 		const settings = loadModelSettings(model, options.getCurrentCwd());
 		if (
-			(!settings.enabled || !settings.modelProfile?.effective.enabled || !settings.providerShimActive)
-			&& !hasAudio(context.messages)
+			!settings.enabled
+			|| !settings.modelProfile?.effective.enabled
+			|| !settings.providerShimActive
 		) {
 			// The exact stream advertises checkpoint projection even when a
 			// native model supports preserving intermediate system messages.
 			const checkpoint = collapseSystemMessages(context);
-			const fallback: SimpleStreamOptions = {
-				...streamOptions,
-				async onPayload(body, target) {
-					const next = await streamOptions?.onPayload?.(body, target);
-					const snapshot = JSON.parse(JSON.stringify(next === undefined ? body : next));
-					checkAudioRequest(snapshot, { model: model.id, clips: [], total: 0 });
-					return snapshot;
-				},
-			};
 			return model.api === "openai-codex-responses"
-				? streamSimpleOpenAICodexResponses(model as Model<"openai-codex-responses">, checkpoint, fallback)
-				: streamSimpleOpenAIResponses(model as Model<"openai-responses">, checkpoint, fallback);
+				? streamSimpleOpenAICodexResponses(model as Model<"openai-codex-responses">, checkpoint, streamOptions)
+				: streamSimpleOpenAIResponses(model as Model<"openai-responses">, checkpoint, streamOptions);
 		}
 		return createCodexStream(model, projectCodexTranscript(context), streamOptions, {
 			configuredModel: selectedModel?.provider === model.provider && selectedModel?.id === model.id ? selectedModel : model,

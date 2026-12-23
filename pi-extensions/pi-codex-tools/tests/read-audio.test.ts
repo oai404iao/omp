@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
@@ -44,7 +44,7 @@ test("audio follows external symlinks, home paths and local names with colons", 
 	}
 });
 
-test("audio distinguishes file errors, limits input and honors cancellation", async t => {
+test("audio distinguishes file errors, and honors cancellation", async t => {
 	const root = mkdtempSync(join(tmpdir(), "audio-reader-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	const file = join(root, "recording.wav");
@@ -55,6 +55,4 @@ test("audio distinguishes file errors, limits input and honors cancellation", as
 	writeFileSync(file, "");
 	await assert.rejects(readAudioFile(root, file), /empty audio/i);
 	await assert.rejects(readAudioFile(root, file, AbortSignal.abort()), { name: "AbortError" });
-	truncateSync(file, 40 * 1024 ** 2);
-	await assert.rejects(readAudioFile(root, file), /audio_too_large/);
 });

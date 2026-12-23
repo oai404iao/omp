@@ -216,6 +216,6 @@ pnpm run test:codex-packages
 
 音频不按地址筛选。使用反代或自建网关时，录音会发往实际请求地址。模型声明不保证服务端接受录音。
 
-WAV 支持 PCM。MP3、M4A、WebM 和 Ogg 需要本机 `/usr/bin/prlimit` 和 `/usr/bin/ffmpeg`。M4A 还需要 `/usr/bin/python3` 提供 Linux `memfd_create` 和 FFmpeg 的 `fd` 协议，以便在内存中回读尾部索引。解码器只读标准输入，拒绝带视频或多条音轨的文件，按 16 位 PCM 帧计量，上传仍用原文件。每段最多 20 分钟，含前缀的 data URL 最多 50 MiB，完整活动请求的解码估算合计最多 64 MiB。服务端计量可能不同。
+`read_audio` 按扩展名识别 WAV、MP3、M4A、WebM 和 Ogg，将原文件编码为 Base64 data URL，不在本地解码或转码。格式、时长和大小限制由服务端检查。
 
 会话在 `omp.audio.v1` 用户消息或 `read_audio` 工具结果的 `details` 保存完整录音。首次自定义消息不保证立即刷盘。JSONL、原生压缩检查点、`/debug`、导出和 JSON 事件都可能含录音。Pi 文本摘要不保留声音，原生压缩也可能舍弃放不下的片段。切换模型后若仍有录音，请切回支持音频的模型、从附件前分支或新开会话。
