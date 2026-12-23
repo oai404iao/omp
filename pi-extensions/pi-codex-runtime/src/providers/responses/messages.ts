@@ -5,17 +5,32 @@ import { isImageGenerationCallBlock, sanitizeImageGenerationCallItem } from "./i
 import { decodeWebSearchActivityTextSignature, isWebSearchActivityTextSignature, parseTextSignature } from "./signatures.js";
 import { sanitizeSurrogates, shortHash } from "./text.js";
 import { wireToolIdentity } from "./tool-identity.js";
-import type { AudioContext, ConvertResponsesMessagesOptions, InputPart, InternalAssistantContent, Message, ResponsesInput } from "./types.js";
+import type { AudioEnvelope, AudioContext, ConvertResponsesMessagesOptions, InputPart, InternalAssistantContent, Message, ResponsesInput } from "./types.js";
 import { grammarToolInput } from "./sampling.js";
 
-function encodeInputPart(item: InputPart) {
+const omittedAudio = () => ({ type: "input_text", text: "(audio omitted: model does not support audio)" } as const);
+
+function withAudioAttachments(content: InputPart[], envelope: AudioEnvelope | undefined, role: "user" | "toolResult") {
+	if (envelope?.kind !== "omp.audio" || envelope.v !== 1) return;
+	const { clips } = envelope;
+	if (!Array.isArray(clips)) return;
+	const validClips = clips.filter(clip => clip?.type === "audio"
+		&& typeof clip.data === "string" && clip.data.length > 0
+		&& typeof clip.mimeType === "string" && clip.mimeType.length > 0);
+	if (!validClips.length) return;
+	const tail = content.at(-1);
+	const placeholder = role === "user" ? `Audio attachments: ${clips.length}`
+		: clips.length === 1 ? `Audio attachment (${clips[0].mimeType})` : undefined;
+	return [...(tail?.type === "text" && tail.text === placeholder ? content.slice(0, -1) : content), ...validClips];
+}
+
+function encodeInputPart(item: InputPart, audioInput: boolean) {
 	switch (item.type) {
 		case "text": return { type: "input_text", text: sanitizeSurrogates(item.text) } as const;
-		case "image": return { type: "input_image", detail: "auto", image_url: `data:${item.mimeType};base64,${item.data}` } as const;
 		case "audio":
-			if (typeof item.data !== "string" || typeof item.mimeType !== "string") throw new Error("Invalid audio block");
+			if (!audioInput) return omittedAudio();
 			return { type: "input_audio", audio_url: `data:${item.mimeType};base64,${item.data}` } as const;
-		default: throw new Error("Unknown Responses input block");
+		default: return { type: "input_image", detail: "auto", image_url: `data:${item.mimeType};base64,${item.data}` } as const;
 	}
 }
 
@@ -26,6 +41,8 @@ export function convertResponsesMessages<TApi extends Api>(
 	options?: ConvertResponsesMessagesOptions,
 ): ResponsesInput {
 	const messages: ResponsesInput = [];
+	const audioInput = options?.audioInput ?? false;
+	const encode = (item: InputPart) => encodeInputPart(item, audioInput);
 	const customCalls = new Map<string, boolean>();
 	const normalizeIdPart = (part: string) => {
 		const sanitized = part.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -66,7 +83,8 @@ export function convertResponsesMessages<TApi extends Api>(
 			if (typeof msg.content === "string") {
 				messages.push({ role: "user", content: [{ type: "input_text", text: sanitizeSurrogates(msg.content) }] });
 			} else {
-				const content = msg.content.map(encodeInputPart);
+				const attached = audioInput && withAudioAttachments(msg.content, msg.ompAudio, msg.role);
+				const content = (attached || msg.content).map(encode);
 				if (content.length > 0) messages.push({ role: "user", content });
 			}
 		} else if (msg.role === "assistant") {
@@ -81,7 +99,12 @@ export function convertResponsesMessages<TApi extends Api>(
 					const imageGenerationCall = sanitizeImageGenerationCallItem(block.item);
 					if (imageGenerationCall) output.push(imageGenerationCall as ResponseInput[number]);
 				} else if (block.type === "thinking") {
-					if (block.thinkingSignature) output.push(JSON.parse(block.thinkingSignature));
+					if (!block.thinkingSignature) continue;
+					const item = JSON.parse(block.thinkingSignature);
+					if (!audioInput && item?.role === "user" && Array.isArray(item.content)) {
+						item.content = item.content.map((part: { type?: string }) => part?.type === "input_audio" ? omittedAudio() : part);
+					}
+					output.push(item);
 				} else if (block.type === "text") {
 					if (isWebSearchActivityTextSignature(block.textSignature)) {
 						const webSearchItem = isSameModel
@@ -141,8 +164,15 @@ export function convertResponsesMessages<TApi extends Api>(
 			}
 			if (output.length > 0) messages.push(...output);
 		} else if (msg.role === "toolResult") {
-			const textResult = msg.content.filter((c) => c.type === "text").map((c) => c.text).join("\n");
-			const hasImages = msg.content.some((c) => c.type === "image");
+			const text: string[] = [];
+			let hasImages = false;
+			let hasAudio = false;
+			for (const part of msg.content) {
+				if (part.type === "text") text.push(part.text);
+				if (part.type === "image") hasImages = true;
+				if (part.type === "audio") hasAudio = true;
+			}
+			const textResult = text.join("\n");
 			const hasText = textResult.length > 0;
 			const [callId, itemId] = msg.toolCallId.split("|");
 			const supportsToolResultImages = hasImages && model.input.includes("image");
@@ -161,8 +191,9 @@ export function convertResponsesMessages<TApi extends Api>(
 				}
 			}
 			const usesContentItems = supportsToolResultImages || (originalCallUsesContentItems && !msg.isError);
-			if (msg.content.some(c => !["text", "image", "audio"].includes(c.type))) throw new Error("Unknown tool result block");
-			const output = msg.content.some(c => c.type === "audio") ? msg.content.map(encodeInputPart) : usesContentItems
+			const audioContent = msg.toolName === "read_audio" && !msg.isError && (hasAudio ? msg.content
+				: audioInput && withAudioAttachments(msg.content, msg.details as AudioEnvelope | undefined, msg.role));
+			const output = audioContent ? audioContent.map(encode) : usesContentItems
 				? [
 						...(hasText ? [{ type: "input_text" as const, text: sanitizeSurrogates(textResult) }] : []),
 						...(supportsToolResultImages

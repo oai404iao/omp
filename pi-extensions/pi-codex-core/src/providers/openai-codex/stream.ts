@@ -1,5 +1,3 @@
-import { hasAudio as contextHasAudio, validateAudioContext } from "../../audio.js";
-import { bindAudioManifest, checkAudioRequest, safeAudioError, terminalAudioError } from "@oai404iao/pi-codex-runtime/internal/providers/responses/audio";
 import { appendAssistantMessageDiagnostic, createAssistantMessageDiagnostic, createAssistantMessageEventStream, type Api, type AssistantMessageEventStream, type Context, type Model, type ProviderHeaders, type SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { hasCodexRequestAuth, resolveCodexRequestAccountId } from "@oai404iao/pi-codex-runtime/internal/codex-http";
 import { resolveCodexRequestProfile } from "@oai404iao/pi-codex-runtime/internal/codex-request-profile";
@@ -52,7 +50,6 @@ export function createCodexStream<TApi extends Api>(
 		const requestPrompt = getLatestUserText(context);
 		const webSearchCitationSources = collectWebSearchCitationSources(model, context);
 		const historicalCitationSources = collectHistoricalCitationSources(model, context);
-		const hasAudio = contextHasAudio(context.messages);
 		let sentBody: ResponsesBody | undefined;
 		let webSocketRetryHandoff: WebSocketRetryHandoff | undefined;
 		const requestCapabilities: EndpointCapability[] = [];
@@ -89,7 +86,6 @@ export function createCodexStream<TApi extends Api>(
 				options?.metadata as Record<string, unknown> | undefined,
 				"turn",
 			);
-			const validated = await validateAudioContext(context, { model, settings }, options?.signal);
 			let body = buildRequestBody(model, context, requestProfile, {
 				...options, reasoning: requestThinkingLevel(model, options?.reasoning),
 				...requestBodyToolOptions(settings),
@@ -101,13 +97,10 @@ export function createCodexStream<TApi extends Api>(
 				...requestBodyToolOptions(settings),
 				ownsNativeTool: deps.ownsNativeTool,
 			}).payload;
-			const manifest = bindAudioManifest(body, validated);
-			const nextBody = await options?.onPayload?.(body, { ...model });
+			const nextBody = await options?.onPayload?.(body, model);
 			if (nextBody !== undefined) {
 				body = nextBody as ResponsesBody;
 			}
-			if (options?.onPayload) body = JSON.parse(JSON.stringify(body));
-			checkAudioRequest(body, manifest);
 			output.providerThinkingLevel = configurationUpdateEffort(body);
 			if (requestIdentity) requestIdentity = {
 				...requestIdentity, model: typeof body.model === "string" && body.model.trim() ? body.model : model.id,
@@ -230,7 +223,6 @@ export function createCodexStream<TApi extends Api>(
 						return;
 					} catch (error) {
 						if (error instanceof ProviderStreamEventCallbackError) throw error;
-						if (hasAudio && terminalAudioError(error)) throw error;
 						const aborted = options?.signal?.aborted;
 						const fallbackPhase = webSocketSseFallbackPhase(error);
 						if (
@@ -241,7 +233,7 @@ export function createCodexStream<TApi extends Api>(
 							if (fallbackPhase === "websocket_upgrade_rejected" && fallbackKey) websocketHttpFallbackSessions.add(fallbackKey);
 							appendAssistantMessageDiagnostic(
 								output,
-								createAssistantMessageDiagnostic("provider_transport_failure", hasAudio ? safeAudioError(error) : error, {
+								createAssistantMessageDiagnostic("provider_transport_failure", error, {
 									configuredTransport,
 									fallbackTransport: "sse",
 									eventsEmitted: false,
@@ -267,7 +259,7 @@ export function createCodexStream<TApi extends Api>(
 						}
 						appendAssistantMessageDiagnostic(
 							output,
-							createAssistantMessageDiagnostic("provider_transport_failure", hasAudio ? safeAudioError(error) : error, {
+							createAssistantMessageDiagnostic("provider_transport_failure", error, {
 								configuredTransport,
 								eventsEmitted: websocketStarted,
 								phase: websocketStarted ? "after_message_stream_start" : "before_message_stream_start",
@@ -302,7 +294,6 @@ export function createCodexStream<TApi extends Api>(
 				try {
 					response = await fetchWithResponseHeaderTimeout(sseUrl, {
 						method: "POST",
-						...(hasAudio ? { redirect: "error" } : {}),
 						headers: sseHeaders,
 						body: sseBody,
 						...(sseDispatcher ? { dispatcher: sseDispatcher } : {}),
@@ -322,12 +313,11 @@ export function createCodexStream<TApi extends Api>(
 
 					const errorText = await response.text();
 					const rejected = !options?.signal?.aborted && reportHostedFailure(model, options?.sessionId, body, { status: response.status, responseBody: errorText }, deps.ownsNativeTool, requestCapabilities);
-					if (!rejected && !(hasAudio && ([400, 404, 413, 415, 422].includes(response.status) || terminalAudioError({ responseBody: errorText }))) && attempt < maxRetries && isRetryableError(response.status, errorText)) {
+					if (!rejected && attempt < maxRetries && isRetryableError(response.status, errorText)) {
 						await sleep(sseRetryDelayMs(attempt, options, headersToRecord(response.headers)), options?.signal);
 						continue;
 					}
 
-					if (hasAudio) throw Object.assign(new NonRetryableProviderError("Audio request failed"), { status: response.status, responseBody: errorText });
 					const fakeResponse = new Response(errorText, {
 						status: response.status,
 						statusText: response.statusText,
@@ -391,7 +381,7 @@ export function createCodexStream<TApi extends Api>(
 			stream.push({
 				type: "error",
 				reason: (options?.signal?.aborted ? "aborted" : "error") as "aborted" | "error",
-				error: createErrorMessage(output, hasAudio ? safeAudioError(error) : error, !!options?.signal?.aborted, webSocketRetryHandoff),
+				error: createErrorMessage(output, error, !!options?.signal?.aborted, webSocketRetryHandoff),
 			});
 			stream.end();
 		}

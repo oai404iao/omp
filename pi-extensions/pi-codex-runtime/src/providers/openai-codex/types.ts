@@ -71,13 +71,13 @@ export interface OpenAIResponsesProviderController {
 	): CodexRequestIdentity | undefined;
 }
 
-export interface ResponsesBody<Input = unknown> {
+export interface ResponsesBody {
 	model: string;
 	store: boolean;
 	stream: boolean;
 	instructions?: string;
 	previous_response_id?: string;
-	input: Input[];
+	input: unknown[];
 	text?: { verbosity: string };
 	include: string[];
 	prompt_cache_key?: string;

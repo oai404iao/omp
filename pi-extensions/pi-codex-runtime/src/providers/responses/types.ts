@@ -9,7 +9,7 @@ export type AudioMime = "audio/wav" | "audio/mpeg" | "audio/mp4" | "audio/webm" 
 export type AudioContent = { type: "audio"; data: string; mimeType: AudioMime };
 export type InputPart = import("@earendil-works/pi-ai").TextContent | import("@earendil-works/pi-ai").ImageContent | AudioContent;
 export type Message = Exclude<PiMessage, { role: "user" | "toolResult" }>
-	| (Omit<Extract<PiMessage, { role: "user" }>, "content"> & { content: string | InputPart[] })
+	| (Omit<Extract<PiMessage, { role: "user" }>, "content"> & { ompAudio?: AudioEnvelope; content: string | InputPart[] })
 	| (Omit<Extract<PiMessage, { role: "toolResult" }>, "content"> & { content: InputPart[] });
 export type AudioContext = Omit<Context, "messages"> & { messages: Message[] };
 export type AudioWire = { type: "input_audio"; audio_url: string };
@@ -78,6 +78,7 @@ export interface OpenAIResponsesStreamOptions {
 export type TextSignaturePhase = "commentary" | "final_answer";
 
 export interface ConvertResponsesMessagesOptions {
+	audioInput?: boolean;
 	includeSystemPrompt?: boolean;
 	grammarToolInputProperties?: ReadonlyMap<string, string>;
 	configurationUpdateEffort?: string;

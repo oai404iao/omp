@@ -1,5 +1,3 @@
-import { validateAudioContext } from "../../audio.js";
-import { bindAudioManifest, checkAudioRequest, safeAudioError } from "@oai404iao/pi-codex-runtime/internal/providers/responses/audio";
 import { type ProviderHeaders } from "@earendil-works/pi-ai";
 import { type Api, type Context, type Model, type SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { hasCodexRequestAuth, resolveCodexRequestAccountId, withResolvedAuthBaseUrl } from "@oai404iao/pi-codex-runtime/internal/codex-http";
@@ -64,7 +62,6 @@ async function requestNativeCompaction(
 		options.turnId ? { turn_id: options.turnId } : undefined,
 		"compaction",
 	);
-	const validated = await validateAudioContext(context, { model, settings }, options.signal);
 	let body = buildRequestBody(model, context, profile, {
 		ownsNativeTool: options.ownsNativeTool,
 		toolProtocols: options.getToolProtocols?.(context.tools),
@@ -86,8 +83,6 @@ async function requestNativeCompaction(
 
 	const retainedInput = [...body.input];
 	body.input = [...retainedInput, { type: CODEX_COMPACTION_TRIGGER_TYPE }];
-	const manifest = bindAudioManifest(body, validated);
-	checkAudioRequest(body, manifest);
 	const sseHeaders = applyConfiguredResponsesFeatureHeaders(buildSSEHeaders(
 		model.headers, options.headers, accountId, options.apiKey, options.sessionId,
 		profile, requestIdentity?.threadId, requestIdentity, settings.codexRequestExtensions, settings.responsesEndpoint,
@@ -100,14 +95,11 @@ async function requestNativeCompaction(
 	const item = await requestCodexCompactionTriggerWithTransport(
 		model, { sse: sseHeaders, websocket: websocketHeaders }, body,
 		{
-			audio: manifest.clips.length > 0, sessionId: options.sessionId, turnId: options.turnId, requestIdentity,
+			sessionId: options.sessionId, turnId: options.turnId, requestIdentity,
 			signal: options.signal, settings,
 			maxRetries: options.maxRetries, maxRetryDelayMs: options.maxRetryDelayMs,
 		},
-	).catch(error => {
-		if (!manifest.clips.length) throw error;
-		throw safeAudioError(error);
-	});
+	);
 	return buildCodexCompactionCheckpoint(retainedInput, item);
 }
 

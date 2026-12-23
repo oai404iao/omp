@@ -5,12 +5,13 @@ import { loadModelSettings } from "@oai404iao/pi-codex-runtime/internal/model-ca
 import { loadSettings } from "@oai404iao/pi-codex-runtime/internal/settings";
 import { ownsRegisteredTool, snapshotOwnedToolProtocols } from "@oai404iao/pi-codex-runtime/internal/tool-activation";
 import { registerResponsesProviderRuntime } from "./extension/provider-runtime.js";
-import { prepareAudio, registerNativeCompaction } from "./native-compaction.js";
+import { prepareAudio } from "./audio.js";
+import { registerNativeCompaction } from "./native-compaction.js";
 import { rewriteNativeOpenAiTools } from "./provider-native-tools.js";
 import { requestBodyToolOptions } from "./providers/openai-codex/request-body.js";
 import { registerServiceTier, syncServiceTierStatus } from "./service-tier.js";
 
-export { createAudioMessage } from "./native-compaction.js";
+export { createAudioMessage } from "./audio.js";
 
 export default function codexCore(pi: ExtensionAPI): void {
 	const broker = ensureCodexServices(pi);

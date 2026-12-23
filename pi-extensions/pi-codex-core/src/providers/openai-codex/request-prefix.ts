@@ -22,15 +22,10 @@ function serdeJson(value: unknown): string {
 	return JSON.stringify(value) ?? "null";
 }
 
-export type PrefixItem = { role: "developer"; id?: string } & (
-	| { type: "additional_tools"; tools: unknown[] }
-	| { type: "message"; content: { type: "input_text"; text: string }[] }
-);
-
 /** Codex hashes serde_json::Value tools (sorted keys) within the thread's OID namespace. */
-export function requestPrefix(threadId: string | undefined, instructions: string | undefined, tools?: unknown[]): PrefixItem[] {
+export function requestPrefix(threadId: string | undefined, instructions: string | undefined, tools?: unknown[]): unknown[] {
 	const namespace = threadId ? uuidV5(UUID_OID_NAMESPACE, threadId) : undefined;
-	const prefix: PrefixItem[] = [];
+	const prefix: unknown[] = [];
 	if (tools?.length) prefix.push({
 		type: "additional_tools",
 		...(namespace ? { id: `at_${uuidV5(namespace, serdeJson(tools))}` } : {}),

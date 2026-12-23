@@ -1,6 +1,6 @@
-import { isRetryableAssistantError } from "@earendil-works/pi-ai/compat";
 import { convertToLlm, SessionManager } from "@earendil-works/pi-coding-agent";
-import { createAudioMessage, prepareAudio, registerNativeCompaction } from "../src/native-compaction.js";
+import { createAudioMessage } from "../src/audio.js";
+import { registerNativeCompaction } from "../src/native-compaction.js";
 import { readJsonRequest, startWebSocketServer, successEvents } from "./support/websocket-test-support.js";
 import { closeProviderWebSocketSessions } from "../src/providers/openai-codex/websocket-session.js";
 import { item } from "./native-compaction-fixtures.js";
@@ -10,7 +10,6 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProviderHarness } from "./support/openai-codex-test-support.js";
-import { parseAudio } from "@oai404iao/pi-codex-runtime/internal/providers/responses/audio";
 
 const previous = process.env.PI_CODING_AGENT_DIR;
 const dir = mkdtempSync(join(tmpdir(), "codex-audio-"));
@@ -21,15 +20,16 @@ const model = { provider: "openai", api: "openai-responses", id: "gpt-6.3-astra"
 const clip = { type: "audio" as const, mimeType: "audio/wav" as const, data: Buffer.from("524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000100", "hex").toString("base64") };
 const wire = { type: "input_audio", audio_url: `data:audio/wav;base64,${clip.data}` };
 const question = { type: "text", text: "when?" };
+const wireQuestion = { type: "input_text", text: question.text };
 const user = { role: "user", content: [clip, question, clip], timestamp: 1 };
-const tool = { role: "toolResult", toolName: "read_audio", toolCallId: "a|ctc_1", isError: false, content: [question, clip], timestamp: 2 };
+const tool = { role: "toolResult", toolName: "read_audio", toolCallId: "a|ctc_1", isError: false, content: [{ type: "text", text: "Audio attachment (audio/wav)" }], details: { kind: "omp.audio", v: 1, clips: [clip] }, timestamp: 2 };
 const requests: any[] = [];
 function send(messages: unknown[], onPayload?: (body: any) => void, target = model) {
 	return createProviderHarness().providers.openai.streamSimple(target, { messages }, {
 		apiKey: "fixture", transport: "sse", onPayload,
 		fetch: async (_url: string, init: RequestInit) => {
 			requests.push(JSON.parse(String(init.body)));
-			return new Response(JSON.stringify({ error: { message: clip.data, code: "invalid_audio", param: "input[0].content[0]" } }), { status: 400 });
+			return new Response(JSON.stringify({ error: { message: "Account suspended", code: "account_disabled" } }), { status: 400 });
 		},
 	}).result();
 }
@@ -46,94 +46,114 @@ after(() => {
 	else process.env.PI_CODING_AGENT_DIR = previous;
 });
 
-test("authenticated SSE preserves order, rejects tampering and redacts server echoes", async () => {
-	const result = await send([user]);
-	assert.match(result.errorMessage, /HTTP 400: invalid_audio at input\[0\]/);
-	assert.ok(!JSON.stringify(result).includes(clip.data));
-	assert.deepEqual(requests[0].input.at(-1).content, [wire, { type: "input_text", text: "when?" }, wire]);
-	await send([user], body => { body.input.at(-1).content.pop(); });
-	await send([user], body => { body.model = "different"; });
-	await send([user], body => { body.input.at(-1).content[0].audio_url = "https://example.invalid/audio"; });
-	await send([user], body => { body.input.at(-1).role = "developer"; });
-	await send([], body => { body.input.push({ role: "user", content: [wire] }); });
-	await send([{ ...user, content: [{ ...clip, data: clip.data + "!" }] }]);
-	assert.equal(requests.length, 1);
-	assert.equal((await parseAudio(clip)).seconds, 1 / 8000);
-	await assert.rejects(parseAudio({ ...clip, mimeType: "audio/ogg" }), /Invalid/);
+test("historical read_audio preserves provider errors and onPayload changes", async () => {
+	const followUp = { role: "user", content: "again", timestamp: 3 };
+	const plain = await send([followUp]);
+	const replay = await send([tool, followUp]);
+	assert.match(plain.errorMessage, /Account suspended/);
+	assert.equal(replay.errorMessage, plain.errorMessage);
+	assert.deepEqual(requests[1].input.at(-2).output, [wire]);
+	await send([user], body => { body.previous_response_id = "resp_hook"; });
+	assert.equal(requests[2].previous_response_id, "resp_hook");
+	assert.deepEqual(requests[2].input.at(-1).content, [wire, { type: "input_text", text: "when?" }, wire]);
 });
 
-test("repeated historical clips count separately against the full decoded limit", async () => {
-	const bytes = Buffer.alloc(1024 ** 2 + 44);
-	Buffer.from(clip.data, "base64").copy(bytes);
-	bytes.writeUInt32LE(bytes.length - 8, 4);
-	bytes.writeUInt32LE(bytes.length - 44, 40);
-	const recording = { ...clip, data: bytes.toString("base64") };
-	const result = await send([{ ...user, content: Array(64).fill(recording) }, user]);
-	assert.match(result.errorMessage, /audio_too_large/);
-	assert.equal(requests.length, 0);
-	bytes.writeUInt32LE(400, 24);
-	bytes.writeUInt32LE(800, 28);
-	await assert.rejects(parseAudio({ ...clip, data: bytes.toString("base64") }), /audio_too_large/);
+test("models without audio keep the read_audio text", async () => {
+	await send([tool], undefined, { ...model, id: "gpt-5.5" });
+	assert.equal(requests[0].input.at(-1).output, tool.content[0].text);
 });
 
-test("user and tool audio share model support across gateways", async () => {
+test("only successful read_audio results replay direct audio or attachments", async () => {
+	const image = { type: "image", mimeType: "image/png", data: "AQ==" };
+	const direct = { ...tool, content: [question, clip] };
+	await send([direct, { ...direct, toolName: "other" }, { ...direct, isError: true, content: [clip, question, image] }],
+		undefined, { ...model, input: ["text", "image"] });
+	assert.deepEqual(requests[0].input.slice(-3).map((entry: any) => entry.output), [
+		[wireQuestion, wire], question.text, [wireQuestion, { type: "input_image", detail: "auto", image_url: "data:image/png;base64,AQ==" }],
+	]);
+});
+
+test("attachment replay preserves unmarked text and ignores malformed envelopes", async () => {
+	const attached = { ...user, content: [question], ompAudio: tool.details };
+	await send([attached, { ...tool, content: [question] }]);
+	assert.deepEqual(requests[0].input.at(-2).content, [wireQuestion, wire]);
+	assert.deepEqual(requests[0].input.at(-1).output, [wireQuestion, wire]);
+	for (const details of [{ ...tool.details, v: 2 }, ...[[], {}, [null], [{ ...clip, data: "" }]].map(clips => ({ ...tool.details, clips }))]) {
+		await send([{ ...attached, ompAudio: details }, { ...tool, details, content: [question] }]);
+		assert.deepEqual(requests.at(-1).input.at(-2).content, [wireQuestion]);
+		assert.equal(requests.at(-1).input.at(-1).output, question.text);
+	}
+});
+
+test("attachment replay keeps valid clips in order and matches placeholders before filtering", async () => {
+	const mixed = { ...tool.details, clips: [clip, null, { ...clip, mimeType: "audio/flac" }, { ...clip, data: " " }] };
+	const pair = { ...tool.details, clips: [clip, { ...clip, mimeType: "" }] };
+	await send([
+		{ ...user, content: [question, { type: "text", text: "Audio attachments: 4" }], ompAudio: mixed },
+		{ ...user, content: [{ type: "text", text: "Audio attachments: 1" }], ompAudio: pair },
+		{ ...tool, details: pair },
+	]);
+	const input = requests[0].input;
+	assert.deepEqual(input.at(-3).content, [wireQuestion, wire,
+		{ type: "input_audio", audio_url: `data:audio/flac;base64,${clip.data}` },
+		{ type: "input_audio", audio_url: "data:audio/wav;base64, " },
+	]);
+	assert.deepEqual(input.at(-2).content, [{ type: "input_text", text: "Audio attachments: 1" }, wire]);
+	assert.deepEqual(input.at(-1).output, [{ type: "input_text", text: tool.content[0].text }, wire]);
+});
+
+test("user attachments survive JSONL and native compaction replay", async t => {
+	const target = { ...model, id: "gpt-5.5", input: ["text", "audio"] };
 	writeFileSync(join(config, "models.json"), JSON.stringify({ version: 1, models: [
-		{ id: "openai/child", extends: "openai/gpt-6.3-astra" },
-	] }));
-	await send([tool], undefined, { ...model, id: "child" });
-	await send([user], undefined, { ...model, id: "child" });
-	assert.equal(requests.length, 0);
-	await send([user, tool], undefined, { ...model, id: "child", input: ["text", "audio"] });
-	assert.deepEqual(requests.pop().input.at(-2).content[0], wire);
-	await send([tool], undefined, { ...model, baseUrl: "https://example.invalid/v1" });
-	await send([tool], body => { body.input.at(-1).call_id = "other"; });
-	assert.equal(requests.length, 1);
-	assert.deepEqual(requests.at(-1).input.at(-1), { type: "custom_tool_call_output", call_id: "a", output: [{ type: "input_text", text: "when?" }, wire] });
-});
-
-test("Pi JSONL, context abort, native compaction and branch projection use active snapshots only", async t => {
-	writeFileSync(join(config, "models.json"), JSON.stringify({ version: 1, models: [
-		{ id: "openai/gpt-6.3-astra", compaction: "responses" },
+		{ id: "openai/gpt-5.5", compaction: "responses", responses: { transport: "sse" } },
 	] }));
 	const handlers: Record<string, Function> = {};
 	registerNativeCompaction({ on(name: string, fn: Function) { handlers[name] = fn; }, getThinkingLevel: () => "off" } as any);
 	const manager = SessionManager.create(dir, dir);
 	const root = manager.appendMessage({ role: "user", content: "root", timestamp: 1 });
 	let aborted = false;
-	const ctx: any = { model, cwd: dir, sessionManager: manager, abort: () => { aborted = true; }, ui: { notify() {} },
+	const ctx: any = { model: target, cwd: dir, sessionManager: manager, abort: () => { aborted = true; }, ui: { notify() {} },
 		getSystemPrompt: () => "", modelRegistry: { getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "fixture" }) } };
-	const { customType, content, display, details } = await createAudioMessage(ctx, [clip]);
-	await assert.rejects(prepareAudio(ctx, "user", [clip, { ...clip, data: "bad" }]), /Invalid/);
+	const { customType, content, display, details } = await createAudioMessage(ctx, [clip], question.text);
 	manager.appendCustomMessageEntry(customType, content, display, details);
 	ctx.sessionManager = SessionManager.open(manager.getSessionFile()!);
 	const event = { messages: ctx.sessionManager.buildSessionContext().messages };
 	const projection = handlers.context(event, ctx);
 	assert.equal(event.messages.at(-1).role, "custom");
-	await send(convertToLlm(projection.messages));
-	assert.deepEqual(requests.at(-1).input.at(-1).content, [wire]);
-	assert.deepEqual(handlers.context(event, { ...ctx, model: { ...model, id: "gpt-5.5" } }), { messages: [] });
-	assert.equal(aborted, true);
+	await send(convertToLlm(projection.messages), undefined, target);
+	assert.deepEqual(requests.at(-1).input.at(-1).content, [wireQuestion, wire]);
 	const compact = () => handlers.session_before_compact({ branchEntries: ctx.sessionManager.getBranch(), preparation: { tokensBefore: 100 }, signal: new AbortController().signal }, ctx);
 	const bodies: any[] = [];
-	t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+	const fetch = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
 		bodies.push(JSON.parse(String(init.body)));
 		return new Response(`data: ${JSON.stringify({ type: "response.completed", response: { status: "completed", output: [item] } })}\n\n`);
 	});
 	const { compaction } = await compact();
-	assert.deepEqual(bodies[0].input.at(-2).content, [wire]);
-	assert.deepEqual(compaction.details.output.at(-2).content, [wire]);
+	assert.deepEqual(bodies[0].input.at(-2).content, [wireQuestion, wire]);
+	assert.deepEqual(compaction.details.output.at(-2).content, [wireQuestion, wire]);
 	ctx.sessionManager.appendCompaction(compaction.summary, null, 100, compaction.details, true);
 	const replay = handlers.context({ messages: ctx.sessionManager.buildSessionContext().messages }, ctx);
-	await send(convertToLlm(replay.messages));
+	await send(convertToLlm(replay.messages), undefined, target);
 	assert.equal(JSON.stringify(requests.at(-1)).split(clip.data).length, 2);
+	ctx.model = { ...target, input: ["text"] };
+	const downgraded = handlers.context({ messages: ctx.sessionManager.buildSessionContext().messages }, ctx);
+	await send(convertToLlm(downgraded.messages), undefined, ctx.model);
+	assert.deepEqual(requests.at(-1).input.at(-2).content, [wireQuestion, { type: "input_text", text: "(audio omitted: model does not support audio)" }]);
+	assert.deepEqual(requests.at(-1).input.at(-1), item);
+	ctx.model = target;
 	ctx.sessionManager.branch(root);
 	assert.equal(handlers.context({ messages: ctx.sessionManager.buildSessionContext().messages }, ctx), undefined);
-	ctx.sessionManager.appendCustomMessageEntry("omp.audio.v1", [{ type: "text", text: "recording" }], true, { ...details, v: 2 });
-	assert.deepEqual(await compact(), { cancel: true });
-	assert.equal(bodies.length, 1);
+	ctx.sessionManager.appendMessage(tool);
+	fetch.mock.mockImplementation(async (_url: string, init: RequestInit) => {
+		bodies.push(JSON.parse(String(init.body)));
+		return new Response("bad request", { status: 400 });
+	});
+	assert.equal(await compact(), undefined);
+	assert.deepEqual(bodies.at(-1).input.at(-2).output, [wire]);
+	assert.equal(aborted, false);
 });
 
-test("WS delta omits old audio, early 1009 falls back to the validated full SSE body", async t => {
+test("WS delta omits old audio, early 1009 falls back to the full SSE body", async t => {
 	const bodies: any[] = [];
 	const server = await startWebSocketServer([() => successEvents("resp_one", "first"), () => [{ $close: 1009 }]], (req, res) => {
 		void readJsonRequest(req, res).then(body => {
@@ -153,42 +173,4 @@ test("WS delta omits old audio, early 1009 falls back to the validated full SSE 
 	assert.ok(!JSON.stringify(server.requests[1]).includes(clip.data));
 	assert.equal(bodies[0].previous_response_id, undefined);
 	assert.deepEqual(bodies[0].input[0].content[0], wire);
-});
-
-test("unprofiled providers cannot add audio in a final payload hook", async () => {
-	const result = await send([], body => { body.input.push({ role: "user", content: [wire] }); }, { ...model, id: "unprofiled" });
-	assert.equal(requests.length, 0);
-	assert.match(result.errorMessage, /Audio request changed/);
-	assert.ok(!JSON.stringify(result).includes(clip.data));
-});
-
-test("third-party read_audio results pass through without claiming their details", async () => {
-	const foreign = { ...tool, toolCallId: "foreign", content: [question], details: { kind: "other" } };
-	await send([foreign]);
-	assert.equal(requests[0]?.input.at(-1).output, question.text);
-});
-
-test("fallback rejects non-object payload replacements before fetch", async () => {
-	const target = { ...model, id: "unprofiled" };
-	const input = [{ role: "user", content: [wire] }];
-	await send([], () => input, target);
-	await send([], () => JSON.stringify({ input }), target);
-	assert.equal(requests.length, 0);
-});
-
-test("a versioned read_audio snapshot missing kind cannot degrade to text", async () => {
-	const result = await send([{ ...tool, content: [question], details: { v: 1, clips: [clip] } }]);
-	assert.equal(requests.length, 0);
-	assert.match(result.errorMessage, /Invalid audio/);
-});
-
-test("audio error locations cannot masquerade as HTTP status, but early read errors remain retryable", async () => {
-	const bad = await send([...Array(429).fill({ role: "user", content: "text" }), { ...user, content: [{ ...clip, data: "bad" }] }]);
-	assert.equal(isRetryableAssistantError(bad), false);
-	const event = { type: "error", error: { code: "stream_read_error", type: "upstream_error", message: clip.data } };
-	const transient = await createProviderHarness().providers.openai.streamSimple(model, { messages: [user] }, {
-		apiKey: "fixture", transport: "sse", fetch: async () => new Response(`data: ${JSON.stringify(event)}\n\n`),
-	}).result();
-	assert.equal(isRetryableAssistantError(transient), true);
-	assert.ok(!JSON.stringify(transient).includes(clip.data));
 });
