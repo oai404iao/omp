@@ -1,5 +1,13 @@
 # @oai404iao/pi-codex-core
 
+## 4.0.2
+
+### Patch Changes
+
+- e7a5e43: 请一起升级 Core、Tools 和 Runtime。Runtime 4.1.0 移除了旧版 Core 和 Tools 依赖的音频校验模块，混装可能导致扩展无法加载。`read_audio` 直接编码原文件，无需本地解码器。历史录音不再改变请求错误、传输重试或压缩回退。
+- Updated dependencies [e7a5e43]
+  - @oai404iao/pi-codex-runtime@4.1.0
+
 ## 4.0.1
 
 ### Patch Changes
