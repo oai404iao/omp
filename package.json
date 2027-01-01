@@ -46,11 +46,11 @@
     "test:release-scripts": "node --test scripts/registry-visibility.test.mjs scripts/verify-packages.test.mjs scripts/release-utils.test.mjs scripts/recovery-guard.test.mjs scripts/release-result.test.mjs scripts/publish-release-artifacts.test.mjs scripts/prepare-release-artifacts.test.mjs scripts/targeted-release.test.mjs scripts/initial-codex-bootstrap.test.mjs scripts/published-artifact-lock.test.mjs scripts/workspaces.test.mjs scripts/workspace-versioning.test.mjs scripts/isolated-consumer-lock.test.mjs scripts/pnpm-lock.test.mjs scripts/codex-consumer-matrix.test.mjs scripts/release-pr-ci-gate.test.mjs scripts/release-consumer*.test.mjs"
   },
   "devDependencies": {
-    "@earendil-works/pi-agent-core": "1.5.2",
-    "@earendil-works/pi-ai": "1.5.2",
-    "@earendil-works/pi-coding-agent": "1.5.2",
-    "@earendil-works/pi-tui": "1.5.2",
-    "@changesets/cli": "3.1.0",
+    "@earendil-works/pi-agent-core": "1.12.0",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-tui": "1.12.0",
+    "@changesets/cli": "3.2.0",
     "@changesets/parse": "1.1.0",
     "@changesets/read": "1.1.0",
     "@oai404iao/pi-codex-core": "workspace:*",
@@ -58,11 +58,11 @@
     "@oai404iao/pi-codex-imagegen": "workspace:*",
     "@oai404iao/pi-codex-runtime": "workspace:*",
     "@oai404iao/pi-codex-web-search": "workspace:*",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "npm": "12.2.3",
     "semver": "7.8.6",
-    "tsx": "4.23.15",
-    "typescript": "7.0.2",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
     "typescript-ast": "npm:typescript@5.9.3",
     "yaml": "2.9.1"
   }
