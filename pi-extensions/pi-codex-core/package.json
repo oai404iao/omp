@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "https-proxy-agent": "^9.1.0",
-    "socks-proxy-agent": "^10.1.0",
+    "socks-proxy-agent": "^10.1.1",
     "undici": "^8.14.0",
     "ws": "^8.23.1",
     "@oai404iao/pi-codex-runtime": "^4.1.0"
